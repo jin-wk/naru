@@ -4,7 +4,8 @@
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated"
-  moduleFormat = "cjs"
+  moduleFormat = "esm"
+  importFileExtension = "js"
 }
 
 // 연결 URL은 prisma.config.ts에서 관리한다 (Prisma 7).

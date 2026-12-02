@@ -1,0 +1,181 @@
+# NotifyHub
+
+Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Gateway SaaS**입니다.
+개발자는 REST API로 메시지를 보내고, 비즈니스 사용자는 웹 대시보드에서 채널·템플릿·발송 내역을 관리합니다.
+
+> **진행 상태**: Phase 1(Foundation) 완료, Phase 2(Messaging Core) 착수 전.
+> 이 README는 구현된 것과 설계만 된 것을 구분해서 적습니다. 아래 표기를 참고하세요.
+> ✅ 구현·검증됨 · 📐 설계 완료, 구현 예정
+
+## 이 프로젝트에서 다루는 문제
+
+알림 발송은 단순해 보이지만, 외부 Provider(Resend, Slack 등)는 언제든 실패하고 느려지고 중복될 수 있습니다.
+이 프로젝트의 중심은 기능 수가 아니라 **"실패해도 메시지가 유실되거나 중복 발송되지 않게 하는 설계"** 입니다.
+
+| 문제 | 설계 |
+|---|---|
+| DB에는 저장됐는데 큐 등록 전에 서버가 죽는다 | **Transactional Outbox**: 메시지 저장과 같은 트랜잭션에 이벤트를 기록하고, Worker의 Dispatcher가 큐에 등록 📐 |
+| Valkey(큐)가 비워지거나 Worker가 죽는다 | PostgreSQL을 진실 원천으로 두고 **Reconciler**가 DB와 큐 상태를 주기적으로 대조·복구 📐 |
+| 클라이언트가 요청을 재시도한다 | `Idempotency-Key` + 요청 해시 비교, 같은 키에 다른 요청이면 409 📐 |
+| Provider가 일시 장애/429를 반환한다 | 지수 백오프 + jitter 재시도, Provider별 Rate Limit·Timeout·Circuit Breaker 📐 |
+| 여러 Worker가 같은 작업을 잡는다 | 조건부 UPDATE(`QUEUED → SENDING`)로 상태 전이를 원자화 📐 |
+| Exactly-once는 불가능하다 | at-least-once를 전제로, Provider idempotency key(`deliveryId`)를 지원하는 곳은 전달해 중복 최소화 📐 |
+
+## 아키텍처
+
+```mermaid
+flowchart LR
+  Client[SDK / REST client] -->|API Key| API
+  Web[Web Dashboard<br/>React 19] -->|Clerk JWT| API
+  API[API<br/>NestJS] -->|"1 tx: Message + Delivery + OutboxEvent"| PG[(PostgreSQL)]
+  Worker[Worker<br/>NestJS standalone] -->|poll outbox| PG
+  Worker -->|enqueue| Q[(Valkey<br/>BullMQ)]
+  Q --> Worker
+  Worker -->|Provider Adapter| P[Resend · Slack · Discord · Telegram]
+  Worker -->|attempts, status| PG
+  Worker -->|signed webhook| Customer[Customer endpoint]
+```
+
+- **API**: 인증·권한·Rate Limit·저장만 담당. Provider를 호출하지 않고 큐에 직접 넣지도 않습니다.
+- **Worker**: Outbox → BullMQ 등록, 발송, 재시도, Webhook 전달을 담당하는 유일한 실행 주체입니다.
+- API와 Worker는 **Modular Monolith**로 같은 도메인 코드를 공유하되, 독립적으로 실행·배포됩니다.
+- 외부 Provider 호출은 **DB 트랜잭션 밖에서만** 실행합니다.
+
+### 발송 흐름 📐
+1. 클라이언트가 `POST /v1/messages` 요청
+2. API Key, 권한, Rate Limit 검증
+3. **한 트랜잭션**으로 Message / Delivery / OutboxEvent 저장
+4. Outbox Dispatcher가 `FOR UPDATE SKIP LOCKED`로 미처리 이벤트를 조회
+5. BullMQ에 작업 등록 (`jobId` 고정으로 중복 등록 방지)
+6. Worker가 Provider Adapter로 발송, 시도마다 DeliveryAttempt 기록
+7. 결과에 따라 상태 전이, 필요 시 고객 Webhook 전달
+
+### Delivery 상태 전이 📐
+```
+PENDING → QUEUED → SENDING → SENT → (DELIVERED)
+                      │  └─ 일시 실패 → RETRY_WAIT → QUEUED
+                      └──── 영구 실패/재시도 소진 → FAILED ──(수동 재시도)→ QUEUED
+          (발송 전) 취소 → CANCELED
+```
+Message 상태는 Delivery들로부터 파생합니다(COMPLETED / PARTIALLY_FAILED 등). 발송 이력은 덮어쓰지 않고 DeliveryAttempt에 append-only로 쌓습니다.
+
+## 데이터 모델 ✅
+
+`Organization` 단위로 데이터를 격리하고, 모든 테이블이 `organizationId`를 직접 보유합니다.
+Prisma 스키마와 초기 마이그레이션이 적용되어 있고 13개 도메인 테이블을 만듭니다.
+
+```mermaid
+erDiagram
+  Organization ||--o{ Project : owns
+  Organization ||--o{ OrganizationMember : has
+  Project ||--o{ ApiKey : has
+  Project ||--o{ Channel : has
+  Project ||--o{ Template : has
+  Project ||--o{ Message : has
+  Message ||--o{ Delivery : "1..N"
+  Channel ||--o{ Delivery : "sends via"
+  Delivery ||--o{ DeliveryAttempt : "append-only"
+  Project ||--o{ WebhookEndpoint : has
+  WebhookEndpoint ||--o{ WebhookEvent : has
+```
+
+보안 원칙
+- API Key는 원문을 저장하지 않고 SHA-256 해시만 저장합니다. 비교는 timing-safe로 수행합니다.
+- Provider 자격 증명은 AES-256-GCM으로 암호화해 저장하고 `keyVersion`으로 키 회전을 지원합니다.
+- 큐 payload에는 `deliveryId`만 담고 본문·자격 증명은 담지 않습니다. Valkey에는 민감 정보가 남지 않습니다.
+
+## Provider Adapter 📐
+
+Provider 추가가 발송 로직 수정으로 이어지지 않도록 단일 인터페이스로 격리합니다.
+
+```ts
+interface MessageProvider {
+  send(input: SendMessageInput): Promise<SendMessageResult>;
+}
+
+type SendMessageResult =
+  | { ok: true; providerMessageId?: string }
+  | { ok: false; retryable: boolean; code: string; message: string; retryAfterMs?: number };
+```
+
+- 어댑터는 예외 대신 `retryable` 여부가 담긴 결과 타입을 반환하고, Worker는 분기만 합니다.
+- 새 Provider는 어댑터 파일과 레지스트리 등록만으로 추가됩니다. 인터페이스는 `packages/provider-sdk`에 구현되어 있습니다 ✅
+
+## 기술 스택과 선택 이유
+
+| 영역 | 선택 | 이유 / 트레이드오프 |
+|---|---|---|
+| Backend | NestJS 12, TypeScript(strict) | 모듈·DI로 도메인 경계를 강제. API는 Express 없이 `@nestjs/platform-node`의 `NodeAdapter`(`node:http`) 사용 |
+| DB | PostgreSQL(Neon), Prisma 7 | 트랜잭션 Outbox에 적합. Neon은 pooler 연결 수 제한이 있어 런타임(pooled)과 마이그레이션(direct) URL을 분리 |
+| Queue | BullMQ + Valkey | 지연·재시도·동시성 내장. Valkey는 유실될 수 있으므로 영구 데이터는 PostgreSQL에만 저장 |
+| Auth | Clerk | 인증 구현 비용 절감. 벤더 종속을 줄이려 Organization은 자체 테이블을 원천으로 두고 Clerk ID는 매핑만 |
+| Frontend | React 19, TanStack Router/Query, Rsbuild | 라우팅·서버 상태를 라이브러리에 위임 |
+| Tooling | pnpm, Turborepo, Biome | 모노레포 빌드 캐시, 린트·포맷 단일화 |
+| Local infra | Kiri(Docker 호환 런타임) + Compose | Valkey, PostgreSQL을 로컬에서 실행 |
+
+의도적으로 하지 않은 것: 별도 `domain` 패키지나 Repository 계층, 이벤트 소싱, 마이크로서비스 분리. 초기에는 불필요한 복잡도라고 판단했습니다.
+
+### 버전 선택 기록
+- **전체 ESM**: NestJS 12가 ESM 전용이라 `apps/api`, `apps/worker`뿐 아니라 `packages/*`도 ESM(`NodeNext`, `.js` 확장자 import)으로 통일했습니다. CJS 호환 문제(예: ioredis 기본 export)를 줄이고, 이후 web이 공용 패키지를 그대로 import할 수 있게 하기 위함입니다. Prisma 클라이언트도 `moduleFormat = "esm"`로 생성합니다.
+- **Prisma 7.10.1**(안정판). npm `latest` 태그가 8.0 릴리스 후보였기 때문에 선택하지 않았습니다. 연결 URL은 `prisma.config.ts`에서 관리하고 런타임은 `@prisma/adapter-pg`를 사용합니다.
+- **TypeScript 6**. 7.0은 Nest CLI가 요구하는 컴파일러 API를 제공하지 않습니다.
+
+## 저장소 구조
+
+```text
+apps/
+  api/        NestJS HTTP API (Clerk 인증 가드, /health, /v1/me)
+  worker/     NestJS standalone — BullMQ 컨슈머 (현재 ping 잡 처리)
+  web/        React 19 + TanStack Router/Query + Rsbuild, Clerk 로그인
+packages/
+  database/   Prisma 스키마·마이그레이션, 클라이언트 팩토리
+  contracts/  큐 이름, 잡 payload 등 앱 간 공유 타입
+  provider-sdk/ MessageProvider 인터페이스
+  shared/     환경 변수 로더 등 공용 유틸
+```
+
+## 현재 구현된 것 (Phase 1)
+
+- ✅ pnpm + Turborepo 모노레포, Biome, TypeScript strict
+- ✅ NestJS API: `/health`, Clerk JWT 검증 가드(키 미설정 시 부팅은 허용하고 보호 경로만 503), CORS
+- ✅ NestJS Worker: Valkey 연결 + BullMQ 큐/워커, 연결 검증용 `ping` 잡 처리, health 엔드포인트
+- ✅ React 앱: Clerk 로그인 → API에 세션 토큰을 실어 호출(로그인·토큰 검증 흐름 확인), API health 표시
+- ✅ Prisma 스키마 13개 모델 + 초기 마이그레이션, 로컬 PostgreSQL/Valkey Compose
+- ✅ 빌드(7/7)·타입 검사(9/9)·린트 통과, API/Worker/Web 로컬 기동 확인
+
+## 로드맵
+
+| Phase | 내용 | 상태 |
+|---|---|---|
+| 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
+| 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송 | 📐 |
+| 3. Reliability | Outbox, Idempotency, 재시도/백오프, Rate Limit, Circuit Breaker, Reconciler, Webhook | 📐 |
+| 4. Dashboard | 조직·채널·템플릿 관리, 발송 이력·타임라인, 사용량 통계 | 📐 |
+| 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
+
+Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 증명할 계획입니다.
+
+## 로컬 실행
+
+요구 사항: Node.js 22+, pnpm 10, Docker 호환 런타임(Kiri 또는 Docker), Clerk 개발 인스턴스
+
+```sh
+pnpm install
+cp .env.example .env        # Clerk 키 등을 채운다
+pnpm infra:up               # Valkey + PostgreSQL(localhost:5433)
+pnpm db:migrate             # Prisma 마이그레이션
+pnpm dev                    # api(:3000) · worker(:3001) · web(:5173)
+```
+
+| 명령 | 설명 |
+|---|---|
+| `pnpm build` / `pnpm typecheck` | 전체 빌드 / 타입 검사 |
+| `pnpm check` / `pnpm check:fix` | Biome 린트·포맷 검사 / 자동 수정 |
+| `pnpm infra:up` / `pnpm infra:down` | 로컬 인프라 시작 / 종료 |
+
+환경 변수는 `.env.example`을 참고하세요. API와 Worker는 부팅 시 루트 `.env`를 읽고, 이미 설정된 환경 변수가 있으면 그 값을 우선합니다.
+웹에서 쓰는 변수는 `PUBLIC_` 접두사만 브라우저에 노출됩니다.
+
+**Kiri 사용 시**: `export PATH="$HOME/.kiri/bin:$PATH"`와 `export DOCKER_HOST="unix://$HOME/.kiri/run/docker.sock"`을 설정하세요.
+`~/.docker/config.json`에 `credsStore: desktop`이 남아 있으면 이미지 pull이 실패하므로, 해당 줄을 제거하거나 `DOCKER_CONFIG`로 별도 설정 디렉터리를 지정합니다.
+이미 다른 프로세스가 3000·3001 포트를 쓰고 있다면 `.env`의 `API_PORT`, `WORKER_HEALTH_PORT`, `PUBLIC_API_URL`을 함께 바꾸세요.
