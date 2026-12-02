@@ -2,9 +2,9 @@
 // Neon: DATABASE_URL = pooled, DIRECT_URL = 마이그레이션용 direct
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated"
-  moduleFormat = "esm"
+  provider            = "prisma-client"
+  output              = "../src/generated"
+  moduleFormat        = "esm"
   importFileExtension = "js"
 }
 
@@ -20,6 +20,8 @@ enum MemberRole {
   ADMIN
   MEMBER
   VIEWER
+
+  @@map("member_role")
 }
 
 enum ChannelType {
@@ -27,6 +29,8 @@ enum ChannelType {
   SLACK
   DISCORD
   TELEGRAM
+
+  @@map("channel_type")
 }
 
 enum MessageStatus {
@@ -36,6 +40,8 @@ enum MessageStatus {
   PARTIALLY_FAILED
   FAILED
   CANCELED
+
+  @@map("message_status")
 }
 
 enum DeliveryStatus {
@@ -47,6 +53,8 @@ enum DeliveryStatus {
   RETRY_WAIT
   FAILED
   CANCELED
+
+  @@map("delivery_status")
 }
 
 enum AttemptStatus {
@@ -55,6 +63,8 @@ enum AttemptStatus {
   FAILED_RETRYABLE
   FAILED_PERMANENT
   TIMED_OUT
+
+  @@map("attempt_status")
 }
 
 enum OutboxStatus {
@@ -62,6 +72,8 @@ enum OutboxStatus {
   PROCESSING
   PUBLISHED
   FAILED
+
+  @@map("outbox_status")
 }
 
 enum WebhookEventStatus {
@@ -69,255 +81,271 @@ enum WebhookEventStatus {
   DELIVERED
   RETRY_WAIT
   FAILED
+
+  @@map("webhook_event_status")
 }
 
 // ───────── Tenant ─────────
 
 model Organization {
-  id           String   @id @default(cuid())
-  clerkOrgId   String?  @unique
-  name         String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id         String   @id @default(cuid())
+  clerkOrgId String?  @unique @map("clerk_org_id")
+  name       String
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
-  members      OrganizationMember[]
-  projects     Project[]
+  members  OrganizationMember[]
+  projects Project[]
+
+  @@map("organization")
 }
 
 model OrganizationMember {
   id             String     @id @default(cuid())
-  organizationId String
-  clerkUserId    String
+  organizationId String     @map("organization_id")
+  clerkUserId    String     @map("clerk_user_id")
   email          String
   role           MemberRole @default(MEMBER)
-  createdAt      DateTime   @default(now())
+  createdAt      DateTime   @default(now()) @map("created_at")
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, clerkUserId])
   @@index([clerkUserId])
+  @@map("organization_member")
 }
 
 model Project {
   id             String   @id @default(cuid())
-  organizationId String
+  organizationId String   @map("organization_id")
   name           String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  apiKeys        ApiKey[]
-  channels       Channel[]
-  templates      Template[]
-  messages       Message[]
-  webhooks       WebhookEndpoint[]
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  apiKeys         ApiKey[]
+  channels        Channel[]
+  templates       Template[]
+  messages        Message[]
+  webhooks        WebhookEndpoint[]
   idempotencyKeys IdempotencyKey[]
 
   @@unique([organizationId, name])
+  @@map("project")
 }
 
 model ApiKey {
   id             String    @id @default(cuid())
-  organizationId String
-  projectId      String
+  organizationId String    @map("organization_id")
+  projectId      String    @map("project_id")
   name           String
   prefix         String    @unique // 조회용 공개 접두사
-  secretHash     String    // SHA-256(secret). 원문 저장 금지
-  lastUsedAt     DateTime?
-  revokedAt      DateTime?
-  expiresAt      DateTime?
-  createdAt      DateTime  @default(now())
+  secretHash     String    @map("secret_hash") // SHA-256(secret). 원문 저장 금지
+  lastUsedAt     DateTime? @map("last_used_at")
+  revokedAt      DateTime? @map("revoked_at")
+  expiresAt      DateTime? @map("expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
-  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, projectId])
+  @@map("api_key")
 }
 
 // ───────── Channel / Template ─────────
 
 model Channel {
   id             String      @id @default(cuid())
-  organizationId String
-  projectId      String
+  organizationId String      @map("organization_id")
+  projectId      String      @map("project_id")
   type           ChannelType
   name           String
-  config         Json        // 비민감 설정 (from, chatId 등)
-  credentialsEnc Bytes       // AES-256-GCM 암호문 (iv|tag|ciphertext)
-  keyVersion     Int         @default(1)
-  maxAttempts    Int         @default(5)
+  config         Json // 비민감 설정 (from, chatId 등)
+  credentialsEnc Bytes       @map("credentials_enc") // AES-256-GCM 암호문 (iv|tag|ciphertext)
+  keyVersion     Int         @default(1) @map("key_version")
+  maxAttempts    Int         @default(5) @map("max_attempts")
   enabled        Boolean     @default(true)
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-  deletedAt      DateTime?
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  deletedAt      DateTime?   @map("deleted_at")
 
-  project        Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  deliveries     Delivery[]
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
 
   @@unique([projectId, name])
   @@index([organizationId])
+  @@map("channel")
 }
 
 model Template {
   id             String   @id @default(cuid())
-  organizationId String
-  projectId      String
+  organizationId String   @map("organization_id")
+  projectId      String   @map("project_id")
   name           String
   subject        String?
   body           String
   variables      Json?
   version        Int      @default(1)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
-  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, name])
   @@index([organizationId])
+  @@map("template")
 }
 
 // ───────── Messaging ─────────
 
 model Message {
   id             String        @id @default(cuid())
-  organizationId String
-  projectId      String
-  templateId     String?
+  organizationId String        @map("organization_id")
+  projectId      String        @map("project_id")
+  templateId     String?       @map("template_id")
   status         MessageStatus @default(PENDING)
   subject        String?
-  body           String        // 렌더링된 원본 (요청 시점 스냅샷)
+  body           String // 렌더링된 원본 (요청 시점 스냅샷)
   metadata       Json?
-  scheduledAt    DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  scheduledAt    DateTime?     @map("scheduled_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
 
-  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  deliveries     Delivery[]
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliveries Delivery[]
 
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([projectId, status])
+  @@map("message")
 }
 
 model Delivery {
-  id             String         @id @default(cuid())
-  organizationId String
-  messageId      String
-  channelId      String
-  recipient      String         // 주소/chat id. 채널별 형식
-  status         DeliveryStatus @default(PENDING)
-  attemptCount   Int            @default(0)
-  nextAttemptAt  DateTime?
-  lockedAt       DateTime?      // SENDING 진입 시각 (Reconciler 타임아웃 기준)
-  queueEpoch     Int            @default(0) // 수동 재시도마다 증가 → BullMQ jobId에 사용
-  providerMessageId String?
-  lastErrorCode  String?
-  sentAt         DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id                String         @id @default(cuid())
+  organizationId    String         @map("organization_id")
+  messageId         String         @map("message_id")
+  channelId         String         @map("channel_id")
+  recipient         String // 주소/chat id. 채널별 형식
+  status            DeliveryStatus @default(PENDING)
+  attemptCount      Int            @default(0) @map("attempt_count")
+  nextAttemptAt     DateTime?      @map("next_attempt_at")
+  lockedAt          DateTime?      @map("locked_at") // SENDING 진입 시각 (Reconciler 타임아웃 기준)
+  queueEpoch        Int            @default(0) @map("queue_epoch") // 수동 재시도마다 증가 → BullMQ jobId에 사용
+  providerMessageId String?        @map("provider_message_id")
+  lastErrorCode     String?        @map("last_error_code")
+  sentAt            DateTime?      @map("sent_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
 
-  message        Message        @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  channel        Channel        @relation(fields: [channelId], references: [id])
-  attempts       DeliveryAttempt[]
+  message  Message           @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  channel  Channel           @relation(fields: [channelId], references: [id])
+  attempts DeliveryAttempt[]
 
   @@index([messageId])
   @@index([organizationId, status])
   @@index([status, nextAttemptAt]) // Reconciler
-  @@index([status, lockedAt])      // SENDING 타임아웃 탐지
+  @@index([status, lockedAt]) // SENDING 타임아웃 탐지
+  @@map("delivery")
 }
 
 model DeliveryAttempt {
-  id             String        @id @default(cuid())
-  organizationId String
-  deliveryId     String
-  attemptNumber  Int
-  status         AttemptStatus @default(STARTED)
-  errorCode      String?
-  errorMessage   String?
-  providerMessageId String?
-  startedAt      DateTime      @default(now())
-  finishedAt     DateTime?
-  durationMs     Int?
+  id                String        @id @default(cuid())
+  organizationId    String        @map("organization_id")
+  deliveryId        String        @map("delivery_id")
+  attemptNumber     Int           @map("attempt_number")
+  status            AttemptStatus @default(STARTED)
+  errorCode         String?       @map("error_code")
+  errorMessage      String?       @map("error_message")
+  providerMessageId String?       @map("provider_message_id")
+  startedAt         DateTime      @default(now()) @map("started_at")
+  finishedAt        DateTime?     @map("finished_at")
+  durationMs        Int?          @map("duration_ms")
 
-  delivery       Delivery      @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
 
   @@unique([deliveryId, attemptNumber])
   @@index([organizationId, startedAt])
+  @@map("delivery_attempt")
 }
 
 // ───────── Reliability ─────────
 
 model IdempotencyKey {
   id             String   @id @default(cuid())
-  organizationId String
-  projectId      String
+  organizationId String   @map("organization_id")
+  projectId      String   @map("project_id")
   key            String
-  requestHash    String
-  responseStatus Int?
-  responseBody   Json?
-  messageId      String?
-  createdAt      DateTime @default(now())
-  expiresAt      DateTime
+  requestHash    String   @map("request_hash")
+  responseStatus Int?     @map("response_status")
+  responseBody   Json?    @map("response_body")
+  messageId      String?  @map("message_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  expiresAt      DateTime @map("expires_at")
 
-  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, key])
   @@index([expiresAt])
+  @@map("idempotency_key")
 }
 
 model OutboxEvent {
   id             String       @id @default(cuid())
-  organizationId String
-  type           String       // DELIVERY_ENQUEUE | WEBHOOK_DELIVER
-  aggregateId    String       // deliveryId / webhookEventId
+  organizationId String       @map("organization_id")
+  type           String // DELIVERY_ENQUEUE | WEBHOOK_DELIVER
+  aggregateId    String       @map("aggregate_id") // deliveryId / webhookEventId
   payload        Json
   status         OutboxStatus @default(PENDING)
   attempts       Int          @default(0)
-  availableAt    DateTime     @default(now())
-  lockedAt       DateTime?
-  lockedBy       String?
-  lastError      String?
-  createdAt      DateTime     @default(now())
-  publishedAt    DateTime?
+  availableAt    DateTime     @default(now()) @map("available_at")
+  lockedAt       DateTime?    @map("locked_at")
+  lockedBy       String?      @map("locked_by")
+  lastError      String?      @map("last_error")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  publishedAt    DateTime?    @map("published_at")
 
   @@index([status, availableAt]) // Dispatcher 폴링
-  @@index([status, lockedAt])    // PROCESSING 복구
-  @@index([publishedAt])         // 정리
+  @@index([status, lockedAt]) // PROCESSING 복구
+  @@index([publishedAt]) // 정리
+  @@map("outbox_event")
 }
 
 // ───────── Webhook (고객 전달용) ─────────
 
 model WebhookEndpoint {
   id             String   @id @default(cuid())
-  organizationId String
-  projectId      String
+  organizationId String   @map("organization_id")
+  projectId      String   @map("project_id")
   url            String
-  secretEnc      Bytes    // HMAC 서명용, 암호화 저장
-  keyVersion     Int      @default(1)
+  secretEnc      Bytes    @map("secret_enc") // HMAC 서명용, 암호화 저장
+  keyVersion     Int      @default(1) @map("key_version")
   events         String[] // ["delivery.sent", "delivery.failed", ...]
   enabled        Boolean  @default(true)
-  createdAt      DateTime @default(now())
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  events_        WebhookEvent[]
+  project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  events_ WebhookEvent[]
 
   @@index([organizationId, projectId])
+  @@map("webhook_endpoint")
 }
 
 model WebhookEvent {
   id             String             @id @default(cuid())
-  organizationId String
-  endpointId     String
-  eventType      String
+  organizationId String             @map("organization_id")
+  endpointId     String             @map("endpoint_id")
+  eventType      String             @map("event_type")
   payload        Json
   status         WebhookEventStatus @default(PENDING)
-  attemptCount   Int                @default(0)
-  nextAttemptAt  DateTime?
-  lastStatusCode Int?
-  lastError      String?
-  createdAt      DateTime           @default(now())
-  deliveredAt    DateTime?
+  attemptCount   Int                @default(0) @map("attempt_count")
+  nextAttemptAt  DateTime?          @map("next_attempt_at")
+  lastStatusCode Int?               @map("last_status_code")
+  lastError      String?            @map("last_error")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  deliveredAt    DateTime?          @map("delivered_at")
 
-  endpoint       WebhookEndpoint    @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
 
   @@index([status, nextAttemptAt])
   @@index([organizationId, createdAt])
+  @@map("webhook_event")
 }
