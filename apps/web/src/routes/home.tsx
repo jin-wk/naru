@@ -9,6 +9,7 @@ function ApiHealth() {
     queryKey: ['health'],
     queryFn: async () => (await fetch(`${API_URL}/health`)).json() as Promise<{ status: string }>,
   });
+
   return <p>API health: {error ? 'error' : (data?.status ?? '...')}</p>;
 }
 
@@ -18,13 +19,19 @@ function Me() {
     queryKey: ['me'],
     queryFn: async () => {
       const token = await getToken();
+
       const res = await fetch(`${API_URL}/v1/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
       return res.json() as Promise<{ userId: string }>;
     },
   });
+
   return <pre>{error ? String(error) : JSON.stringify(data ?? null)}</pre>;
 }
 

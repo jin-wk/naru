@@ -22,12 +22,16 @@ function App() {
       <RouterProvider router={router} />
     </QueryClientProvider>
   );
+
   // 키가 없으면 Clerk 없이 렌더링 (Home에서 안내 메시지 표시)
   return clerkKey ? <ClerkProvider publishableKey={clerkKey}>{content}</ClerkProvider> : content;
 }
 
 const rootElement = document.getElementById('root');
-if (!rootElement) throw new Error('Root element not found');
+
+if (!rootElement) {
+  throw new Error('Root element not found');
+}
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>

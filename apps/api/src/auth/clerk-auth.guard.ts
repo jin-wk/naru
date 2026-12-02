@@ -24,13 +24,16 @@ export class ClerkAuthGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest<NodeRequest & { auth?: AuthUser }>();
     const header = req.headers.authorization;
+
     if (!header?.startsWith('Bearer ')) {
       throw new UnauthorizedException('Missing bearer token');
     }
 
     try {
       const payload = await verifyToken(header.slice(7), { secretKey });
+
       req.auth = { userId: payload.sub, orgId: payload.org_id as string | undefined };
+
       return true;
     } catch {
       throw new UnauthorizedException('Invalid token');

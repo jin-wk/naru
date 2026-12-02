@@ -17,6 +17,8 @@ async function bootstrap() {
     res.end('{"status":"ok"}');
   });
   server.listen(port);
+
   console.log(`Worker started (health :${port})`);
 }
+
 void bootstrap();

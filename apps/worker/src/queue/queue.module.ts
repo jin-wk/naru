@@ -15,7 +15,9 @@ export class QueueModule implements OnApplicationBootstrap, OnApplicationShutdow
     this.connection = new Redis(process.env.VALKEY_URL ?? 'redis://localhost:6379', {
       maxRetriesPerRequest: null,
     });
+
     this.queue = new Queue<PingJob>(QUEUE_NAMES.maintenance, { connection: this.connection });
+
     this.worker = new Worker<PingJob>(
       QUEUE_NAMES.maintenance,
       async (job) => {
@@ -25,6 +27,7 @@ export class QueueModule implements OnApplicationBootstrap, OnApplicationShutdow
       },
       { connection: this.connection },
     );
+
     // Phase 1 연결 검증용 테스트 잡
     await this.queue.add('ping', { sentAt: new Date().toISOString() });
   }
@@ -32,6 +35,7 @@ export class QueueModule implements OnApplicationBootstrap, OnApplicationShutdow
   async onApplicationShutdown() {
     await this.worker?.close();
     await this.queue?.close();
+
     this.connection?.disconnect();
   }
 }
