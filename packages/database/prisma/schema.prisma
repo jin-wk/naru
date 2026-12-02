@@ -1,0 +1,322 @@
+// NotifyHub 초기 스키마 (설계안). 구현 단계에서 마이그레이션으로 확정한다.
+// Neon: DATABASE_URL = pooled, DIRECT_URL = 마이그레이션용 direct
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated"
+  moduleFormat = "cjs"
+}
+
+// 연결 URL은 prisma.config.ts에서 관리한다 (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────── Enums ─────────
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum ChannelType {
+  EMAIL
+  SLACK
+  DISCORD
+  TELEGRAM
+}
+
+enum MessageStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIALLY_FAILED
+  FAILED
+  CANCELED
+}
+
+enum DeliveryStatus {
+  PENDING
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  RETRY_WAIT
+  FAILED
+  CANCELED
+}
+
+enum AttemptStatus {
+  STARTED
+  SUCCEEDED
+  FAILED_RETRYABLE
+  FAILED_PERMANENT
+  TIMED_OUT
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
+enum WebhookEventStatus {
+  PENDING
+  DELIVERED
+  RETRY_WAIT
+  FAILED
+}
+
+// ───────── Tenant ─────────
+
+model Organization {
+  id           String   @id @default(cuid())
+  clerkOrgId   String?  @unique
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  members      OrganizationMember[]
+  projects     Project[]
+}
+
+model OrganizationMember {
+  id             String     @id @default(cuid())
+  organizationId String
+  clerkUserId    String
+  email          String
+  role           MemberRole @default(MEMBER)
+  createdAt      DateTime   @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, clerkUserId])
+  @@index([clerkUserId])
+}
+
+model Project {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  apiKeys        ApiKey[]
+  channels       Channel[]
+  templates      Template[]
+  messages       Message[]
+  webhooks       WebhookEndpoint[]
+  idempotencyKeys IdempotencyKey[]
+
+  @@unique([organizationId, name])
+}
+
+model ApiKey {
+  id             String    @id @default(cuid())
+  organizationId String
+  projectId      String
+  name           String
+  prefix         String    @unique // 조회용 공개 접두사
+  secretHash     String    // SHA-256(secret). 원문 저장 금지
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  expiresAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, projectId])
+}
+
+// ───────── Channel / Template ─────────
+
+model Channel {
+  id             String      @id @default(cuid())
+  organizationId String
+  projectId      String
+  type           ChannelType
+  name           String
+  config         Json        // 비민감 설정 (from, chatId 등)
+  credentialsEnc Bytes       // AES-256-GCM 암호문 (iv|tag|ciphertext)
+  keyVersion     Int         @default(1)
+  maxAttempts    Int         @default(5)
+  enabled        Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
+
+  project        Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliveries     Delivery[]
+
+  @@unique([projectId, name])
+  @@index([organizationId])
+}
+
+model Template {
+  id             String   @id @default(cuid())
+  organizationId String
+  projectId      String
+  name           String
+  subject        String?
+  body           String
+  variables      Json?
+  version        Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, name])
+  @@index([organizationId])
+}
+
+// ───────── Messaging ─────────
+
+model Message {
+  id             String        @id @default(cuid())
+  organizationId String
+  projectId      String
+  templateId     String?
+  status         MessageStatus @default(PENDING)
+  subject        String?
+  body           String        // 렌더링된 원본 (요청 시점 스냅샷)
+  metadata       Json?
+  scheduledAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliveries     Delivery[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([projectId, status])
+}
+
+model Delivery {
+  id             String         @id @default(cuid())
+  organizationId String
+  messageId      String
+  channelId      String
+  recipient      String         // 주소/chat id. 채널별 형식
+  status         DeliveryStatus @default(PENDING)
+  attemptCount   Int            @default(0)
+  nextAttemptAt  DateTime?
+  lockedAt       DateTime?      // SENDING 진입 시각 (Reconciler 타임아웃 기준)
+  queueEpoch     Int            @default(0) // 수동 재시도마다 증가 → BullMQ jobId에 사용
+  providerMessageId String?
+  lastErrorCode  String?
+  sentAt         DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  message        Message        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  channel        Channel        @relation(fields: [channelId], references: [id])
+  attempts       DeliveryAttempt[]
+
+  @@index([messageId])
+  @@index([organizationId, status])
+  @@index([status, nextAttemptAt]) // Reconciler
+  @@index([status, lockedAt])      // SENDING 타임아웃 탐지
+}
+
+model DeliveryAttempt {
+  id             String        @id @default(cuid())
+  organizationId String
+  deliveryId     String
+  attemptNumber  Int
+  status         AttemptStatus @default(STARTED)
+  errorCode      String?
+  errorMessage   String?
+  providerMessageId String?
+  startedAt      DateTime      @default(now())
+  finishedAt     DateTime?
+  durationMs     Int?
+
+  delivery       Delivery      @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@unique([deliveryId, attemptNumber])
+  @@index([organizationId, startedAt])
+}
+
+// ───────── Reliability ─────────
+
+model IdempotencyKey {
+  id             String   @id @default(cuid())
+  organizationId String
+  projectId      String
+  key            String
+  requestHash    String
+  responseStatus Int?
+  responseBody   Json?
+  messageId      String?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, key])
+  @@index([expiresAt])
+}
+
+model OutboxEvent {
+  id             String       @id @default(cuid())
+  organizationId String
+  type           String       // DELIVERY_ENQUEUE | WEBHOOK_DELIVER
+  aggregateId    String       // deliveryId / webhookEventId
+  payload        Json
+  status         OutboxStatus @default(PENDING)
+  attempts       Int          @default(0)
+  availableAt    DateTime     @default(now())
+  lockedAt       DateTime?
+  lockedBy       String?
+  lastError      String?
+  createdAt      DateTime     @default(now())
+  publishedAt    DateTime?
+
+  @@index([status, availableAt]) // Dispatcher 폴링
+  @@index([status, lockedAt])    // PROCESSING 복구
+  @@index([publishedAt])         // 정리
+}
+
+// ───────── Webhook (고객 전달용) ─────────
+
+model WebhookEndpoint {
+  id             String   @id @default(cuid())
+  organizationId String
+  projectId      String
+  url            String
+  secretEnc      Bytes    // HMAC 서명용, 암호화 저장
+  keyVersion     Int      @default(1)
+  events         String[] // ["delivery.sent", "delivery.failed", ...]
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  events_        WebhookEvent[]
+
+  @@index([organizationId, projectId])
+}
+
+model WebhookEvent {
+  id             String             @id @default(cuid())
+  organizationId String
+  endpointId     String
+  eventType      String
+  payload        Json
+  status         WebhookEventStatus @default(PENDING)
+  attemptCount   Int                @default(0)
+  nextAttemptAt  DateTime?
+  lastStatusCode Int?
+  lastError      String?
+  createdAt      DateTime           @default(now())
+  deliveredAt    DateTime?
+
+  endpoint       WebhookEndpoint    @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, createdAt])
+}
