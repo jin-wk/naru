@@ -104,7 +104,7 @@ model OrganizationMember {
   id             String     @id @default(cuid())
   organizationId String     @map("organization_id")
   clerkUserId    String     @map("clerk_user_id")
-  email          String
+  email          String?
   role           MemberRole @default(MEMBER)
   createdAt      DateTime   @default(now()) @map("created_at")
 

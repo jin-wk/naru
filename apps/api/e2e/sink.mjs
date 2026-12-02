@@ -1,0 +1,48 @@
+// 로컬 HTTP sink: Provider 웹훅 대신 요청을 받아 기록하고, 경로별로 성공/실패를 흉내 낸다.
+// 사용: node e2e/sink.mjs   (PORT 환경 변수, 기본 4010)
+//   POST /<provider>/ok     200
+//   POST /<provider>/400    400 (영구 실패)
+//   POST /<provider>/500    500 (재시도 가능 실패)
+//   POST /<provider>/429    429 + Retry-After: 2
+//   POST /<provider>/slow   15초 후 200 (타임아웃 검증)
+//   GET  /requests          지금까지 받은 요청 목록(JSON)
+import { createServer } from 'node:http';
+
+const received = [];
+
+createServer((request, response) => {
+  if (request.method === 'GET' && request.url === '/requests') {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify(received));
+
+    return;
+  }
+
+  let raw = '';
+  request.on('data', (chunk) => {
+    raw += chunk;
+  });
+
+  request.on('end', () => {
+    received.push({ at: new Date().toISOString(), path: request.url, body: raw });
+
+    const mode = request.url?.split('/').filter(Boolean)[1];
+    const reply = (status, headers = {}, body = 'ok') => {
+      response.writeHead(status, headers);
+      response.end(body);
+    };
+
+    switch (mode) {
+      case '400':
+        return reply(400, {}, 'invalid_payload');
+      case '500':
+        return reply(500, {}, 'internal');
+      case '429':
+        return reply(429, { 'retry-after': '2' }, 'rate_limited');
+      case 'slow':
+        return void setTimeout(() => reply(200), 15_000);
+      default:
+        return reply(200);
+    }
+  });
+}).listen(Number(process.env.PORT ?? 4010), () => console.log('sink listening'));

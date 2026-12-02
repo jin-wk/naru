@@ -1,0 +1,31 @@
+import type { ChannelType } from '@notifyhub/contracts';
+
+export interface SendMessageInput {
+  deliveryId: string;
+  channelType: ChannelType;
+  credentials: Record<string, string>;
+  config: Record<string, unknown>;
+  to: string[];
+  content: { subject?: string; text: string; html?: string };
+  signal: AbortSignal;
+}
+
+export type SendMessageResult =
+  | { ok: true; providerMessageId?: string; raw?: unknown }
+  | {
+      ok: false;
+      retryable: boolean;
+      code: string;
+      message: string;
+      retryAfterMs?: number;
+      raw?: unknown;
+    };
+
+export interface MessageProvider {
+  send(input: SendMessageInput): Promise<SendMessageResult>;
+}
+
+export interface ProviderOptions {
+  /** 테스트용 mock 서버 등으로 API 기본 주소를 바꿀 때 사용한다. */
+  baseUrl?: string;
+}

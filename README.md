@@ -3,7 +3,7 @@
 Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Gateway SaaS**입니다.
 개발자는 REST API로 메시지를 보내고, 비즈니스 사용자는 웹 대시보드에서 채널·템플릿·발송 내역을 관리합니다.
 
-> **진행 상태**: Phase 1(Foundation) 완료, Phase 2(Messaging Core) 착수 전.
+> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability) 착수 전.
 > 이 README는 구현된 것과 설계만 된 것을 구분해서 적습니다. 아래 표기를 참고하세요.
 > ✅ 구현·검증됨 · 📐 설계 완료, 구현 예정
 
@@ -14,11 +14,11 @@ Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Ga
 
 | 문제 | 설계 |
 |---|---|
-| DB에는 저장됐는데 큐 등록 전에 서버가 죽는다 | **Transactional Outbox**: 메시지 저장과 같은 트랜잭션에 이벤트를 기록하고, Worker의 Dispatcher가 큐에 등록 📐 |
+| DB에는 저장됐는데 큐 등록 전에 서버가 죽는다 | **Transactional Outbox**: 메시지 저장과 같은 트랜잭션에 이벤트를 기록하고, Worker의 Dispatcher가 큐에 등록 ✅ |
 | Valkey(큐)가 비워지거나 Worker가 죽는다 | PostgreSQL을 진실 원천으로 두고 **Reconciler**가 DB와 큐 상태를 주기적으로 대조·복구 📐 |
 | 클라이언트가 요청을 재시도한다 | `Idempotency-Key` + 요청 해시 비교, 같은 키에 다른 요청이면 409 📐 |
 | Provider가 일시 장애/429를 반환한다 | 지수 백오프 + jitter 재시도, Provider별 Rate Limit·Timeout·Circuit Breaker 📐 |
-| 여러 Worker가 같은 작업을 잡는다 | 조건부 UPDATE(`QUEUED → SENDING`)로 상태 전이를 원자화 📐 |
+| 여러 Worker가 같은 작업을 잡는다 | 조건부 UPDATE(`→ SENDING`)로 상태 전이를 원자화 ✅ |
 | Exactly-once는 불가능하다 | at-least-once를 전제로, Provider idempotency key(`deliveryId`)를 지원하는 곳은 전달해 중복 최소화 📐 |
 
 ## 아키텍처
@@ -41,7 +41,7 @@ flowchart LR
 - API와 Worker는 **Modular Monolith**로 같은 도메인 코드를 공유하되, 독립적으로 실행·배포됩니다.
 - 외부 Provider 호출은 **DB 트랜잭션 밖에서만** 실행합니다.
 
-### 발송 흐름 📐
+### 발송 흐름 ✅
 1. 클라이언트가 `POST /v1/messages` 요청
 2. API Key, 권한, Rate Limit 검증
 3. **한 트랜잭션**으로 Message / Delivery / OutboxEvent 저장
@@ -50,7 +50,7 @@ flowchart LR
 6. Worker가 Provider Adapter로 발송, 시도마다 DeliveryAttempt 기록
 7. 결과에 따라 상태 전이, 필요 시 고객 Webhook 전달
 
-### Delivery 상태 전이 📐
+### Delivery 상태 전이 (재시도 구간은 📐)
 ```
 PENDING → QUEUED → SENDING → SENT → (DELIVERED)
                       │  └─ 일시 실패 → RETRY_WAIT → QUEUED
@@ -84,7 +84,7 @@ erDiagram
 - Provider 자격 증명은 AES-256-GCM으로 암호화해 저장하고 `keyVersion`으로 키 회전을 지원합니다.
 - 큐 payload에는 `deliveryId`만 담고 본문·자격 증명은 담지 않습니다. Valkey에는 민감 정보가 남지 않습니다.
 
-## Provider Adapter 📐
+## Provider Adapter ✅
 
 Provider 추가가 발송 로직 수정으로 이어지지 않도록 단일 인터페이스로 격리합니다.
 
@@ -99,7 +99,9 @@ type SendMessageResult =
 ```
 
 - 어댑터는 예외 대신 `retryable` 여부가 담긴 결과 타입을 반환하고, Worker는 분기만 합니다.
-- 새 Provider는 어댑터 파일과 레지스트리 등록만으로 추가됩니다. 인터페이스는 `packages/provider-sdk`에 구현되어 있습니다 ✅
+- 새 Provider는 어댑터 파일과 레지스트리 등록만으로 추가됩니다. Email(Resend), Slack, Discord, Telegram 어댑터가 `packages/provider-sdk`에 구현되어 있고, SDK 없이 `fetch`만 사용합니다.
+- 실패 분류: 5xx·429·네트워크·타임아웃은 재시도 가능, 그 외 4xx는 영구 실패입니다. Slack Web API처럼 HTTP 200에 `ok:false`로 실패를 알리는 경우도 본문의 오류 코드로 분류합니다.
+- 사용자가 등록하는 웹훅 URL은 기본적으로 Slack/Discord 공식 호스트(HTTPS)만 허용해 SSRF를 완화합니다.
 
 ## 기술 스택과 선택 이유
 
@@ -124,14 +126,14 @@ type SendMessageResult =
 
 ```text
 apps/
-  api/        NestJS HTTP API (Clerk 인증 가드, /health, /v1/me)
-  worker/     NestJS standalone — BullMQ 컨슈머 (현재 ping 잡 처리)
+  api/        NestJS HTTP API — 인증(Clerk, API Key), 프로젝트·API Key·채널·메시지, Outbox 기록
+  worker/     NestJS standalone — Outbox Dispatcher, Provider별 BullMQ 컨슈머, 발송·이력 기록
   web/        React 19 + TanStack Router/Query + Rsbuild, Clerk 로그인
 packages/
   database/   Prisma 스키마·마이그레이션, 클라이언트 팩토리
-  contracts/  큐 이름, 잡 payload 등 앱 간 공유 타입
-  provider-sdk/ MessageProvider 인터페이스
-  shared/     환경 변수 로더 등 공용 유틸
+  contracts/  zod 요청 스키마, 에러 코드, 큐·잡 타입
+  provider-sdk/ MessageProvider 인터페이스 + Email/Slack/Discord/Telegram 어댑터
+  shared/     AES-256-GCM 암호화, 상태 전이·Message 상태 파생, 환경 변수 로더
 ```
 
 ## 현재 구현된 것 (Phase 1)
@@ -143,13 +145,57 @@ packages/
 - ✅ Prisma 스키마 13개 모델 + 초기 마이그레이션, 로컬 PostgreSQL/Valkey Compose
 - ✅ 빌드(7/7)·타입 검사(9/9)·린트 통과, API/Worker/Web 로컬 기동 확인
 
+## 현재 구현된 것 (Phase 2)
+
+| 영역 | 내용 |
+|---|---|
+| 인증 | 대시보드: Clerk JWT, 첫 로그인 시 개인 Organization 자동 생성(동시 요청에도 1개만 생성). SDK: API Key (`nh_live_<prefix>_<secret>`) |
+| API Key | 원문은 발급 시 한 번만 반환, DB에는 prefix와 SHA-256만 저장, `timingSafeEqual` 비교, 폐기·만료 |
+| 채널 | Email/Slack/Discord/Telegram, 자격 증명은 AES-256-GCM 암호화 저장(`keyVersion`) |
+| 발송 | `POST /v1/messages`는 한 트랜잭션에 Message·Delivery·OutboxEvent를 저장하고 202 반환 |
+| Worker | Outbox Dispatcher(`FOR UPDATE SKIP LOCKED`) → Provider별 BullMQ 큐 → 조건부 UPDATE로 발송권 선점 → 시도마다 DeliveryAttempt 기록 → Message 상태 자동 집계 |
+| 검증 | Nest 12 내장 Standard Schema 파이프 + zod, 에러는 `{ error: { code, message, details, requestId } }`로 통일 |
+
+주요 엔드포인트
+
+| 인증 | 엔드포인트 |
+|---|---|
+| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels` |
+| API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함) |
+
+Phase 2의 한계(Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker는 아직 없습니다.
+
+### 검증 방법과 결과
+
+Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 간 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`apps/api/e2e/server.mjs`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
+
+| 시나리오 | 결과 |
+|---|---|
+| Slack + Discord 모두 성공 | Delivery 2건 `SENT`, Message `COMPLETED` |
+| Provider 400 | `FAILED_PERMANENT`, Message `FAILED` |
+| 한쪽만 500 | Message `PARTIALLY_FAILED`, 실패 쪽 `FAILED_RETRYABLE` |
+| 429 + Retry-After | `FAILED_RETRYABLE` |
+| 응답 지연 | 10초에서 중단, `TIMED_OUT` |
+| 이미 `SENT`인 Delivery의 작업을 강제로 다시 등록 | 발송 없음(sink 요청 수 불변), 시도 이력 1건 유지 |
+| Dispatcher가 `PROCESSING` 상태로 죽은 이벤트 | 자동 복구 후 `PUBLISHED`, 중복 발송 없음 |
+| Outbox 발행 실패 | 시도 횟수 증가와 지수 백오프, `lastError` 기록 |
+| 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
+| 5건 동시 첫 로그인 | 조직 1개만 생성 |
+
+단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반) 총 14건.
+
+**아직 검증하지 못한 것**
+- 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
+- Clerk 보호 엔드포인트(`/v1/projects` 등)의 실제 Clerk 토큰 경로. Clerk 가드는 Phase 1에서 로그인과 `/v1/me`로 확인했고, 이번 E2E에서는 가짜 가드를 썼습니다.
+- Worker 다중 인스턴스 동시 실행과 Valkey 유실 상황은 Phase 3의 장애 주입 테스트 범위입니다.
+
 ## 로드맵
 
 | Phase | 내용 | 상태 |
 |---|---|---|
 | 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
-| 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송 | 📐 |
-| 3. Reliability | Outbox, Idempotency, 재시도/백오프, Rate Limit, Circuit Breaker, Reconciler, Webhook | 📐 |
+| 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
+| 3. Reliability | Idempotency, 재시도/백오프, Rate Limit, Circuit Breaker, Reconciler, Webhook | 📐 |
 | 4. Dashboard | 조직·채널·템플릿 관리, 발송 이력·타임라인, 사용량 통계 | 📐 |
 | 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
 
@@ -161,7 +207,7 @@ Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해�
 
 ```sh
 pnpm install
-cp .env.example .env        # Clerk 키 등을 채운다
+cp .env.example .env        # Clerk 키를 채우고 ENCRYPTION_KEY는 `openssl rand -hex 32`로 생성한다
 pnpm infra:up               # Valkey + PostgreSQL(localhost:5433)
 pnpm db:migrate             # Prisma 마이그레이션
 pnpm dev                    # api(:3000) · worker(:3001) · web(:5173)
@@ -170,6 +216,7 @@ pnpm dev                    # api(:3000) · worker(:3001) · web(:5173)
 | 명령 | 설명 |
 |---|---|
 | `pnpm build` / `pnpm typecheck` | 전체 빌드 / 타입 검사 |
+| `pnpm test` | 단위 테스트 (`node:test`) |
 | `pnpm check` / `pnpm check:fix` | Biome 린트·포맷 검사 / 자동 수정 |
 | `pnpm infra:up` / `pnpm infra:down` | 로컬 인프라 시작 / 종료 |
 

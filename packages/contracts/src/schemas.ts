@@ -1,0 +1,102 @@
+import { z } from 'zod';
+
+const name = z.string().trim().min(1).max(100);
+
+export const createProjectSchema = z.object({ name });
+export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+
+export const createApiKeySchema = z.object({
+  name,
+  expiresAt: z.iso.datetime().optional(),
+});
+export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>;
+
+const channelBase = {
+  projectId: z.string().min(1),
+  name,
+};
+
+const emailChannel = z.object({
+  ...channelBase,
+  type: z.literal('EMAIL'),
+  credentials: z.object({ apiKey: z.string().min(1) }).strict(),
+  config: z.object({ from: z.string().min(3).max(320) }).strict(),
+});
+
+const slackChannel = z
+  .object({
+    ...channelBase,
+    type: z.literal('SLACK'),
+    credentials: z.union([
+      z.object({ webhookUrl: z.url() }).strict(),
+      z.object({ botToken: z.string().min(1) }).strict(),
+    ]),
+    config: z
+      .object({ channel: z.string().min(1).optional() })
+      .strict()
+      .default({}),
+  })
+  .refine((value) => 'webhookUrl' in value.credentials || Boolean(value.config.channel), {
+    message: 'config.channel is required when using a bot token',
+    path: ['config', 'channel'],
+  });
+
+const discordChannel = z
+  .object({
+    ...channelBase,
+    type: z.literal('DISCORD'),
+    credentials: z.union([
+      z.object({ webhookUrl: z.url() }).strict(),
+      z.object({ botToken: z.string().min(1) }).strict(),
+    ]),
+    config: z
+      .object({ channelId: z.string().min(1).optional() })
+      .strict()
+      .default({}),
+  })
+  .refine((value) => 'webhookUrl' in value.credentials || Boolean(value.config.channelId), {
+    message: 'config.channelId is required when using a bot token',
+    path: ['config', 'channelId'],
+  });
+
+const telegramChannel = z.object({
+  ...channelBase,
+  type: z.literal('TELEGRAM'),
+  credentials: z.object({ botToken: z.string().min(1) }).strict(),
+  config: z
+    .object({ chatId: z.string().min(1).optional() })
+    .strict()
+    .default({}),
+});
+
+export const createChannelSchema = z.union([
+  emailChannel,
+  slackChannel,
+  discordChannel,
+  telegramChannel,
+]);
+export type CreateChannelInput = z.infer<typeof createChannelSchema>;
+
+export const listChannelsQuerySchema = z.object({ projectId: z.string().min(1) });
+
+export const createMessageSchema = z.object({
+  subject: z.string().max(200).optional(),
+  text: z.string().min(1).max(10_000),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+  targets: z
+    .array(
+      z.object({
+        channelId: z.string().min(1),
+        to: z.string().trim().min(1).max(320).optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
+export type CreateMessageInput = z.infer<typeof createMessageSchema>;
+
+export const listMessagesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().min(1).optional(),
+});
+export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
