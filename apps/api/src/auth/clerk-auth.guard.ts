@@ -6,7 +6,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { NodeRequest } from '@nestjs/platform-node';
 
 export interface AuthUser {
   userId: string;
@@ -22,7 +22,7 @@ export class ClerkAuthGuard implements CanActivate {
       throw new ServiceUnavailableException('CLERK_SECRET_KEY is not configured');
     }
 
-    const req = context.switchToHttp().getRequest<Request & { auth?: AuthUser }>();
+    const req = context.switchToHttp().getRequest<NodeRequest & { auth?: AuthUser }>();
     const header = req.headers.authorization;
     if (!header?.startsWith('Bearer ')) {
       throw new UnauthorizedException('Missing bearer token');

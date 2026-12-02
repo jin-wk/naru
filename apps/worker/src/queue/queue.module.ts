@@ -1,18 +1,18 @@
 import { Logger, Module, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { type PingJob, QUEUE_NAMES } from '@notifyhub/contracts';
 import { Queue, Worker } from 'bullmq';
-import IORedis from 'ioredis';
+import { Redis } from 'ioredis';
 
 @Module({})
 export class QueueModule implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('Queue');
-  private connection?: IORedis;
+  private connection?: Redis;
   private queue?: Queue<PingJob>;
   private worker?: Worker<PingJob>;
 
   async onApplicationBootstrap() {
     // BullMQ Worker는 maxRetriesPerRequest: null 필수
-    this.connection = new IORedis(process.env.VALKEY_URL ?? 'redis://localhost:6379', {
+    this.connection = new Redis(process.env.VALKEY_URL ?? 'redis://localhost:6379', {
       maxRetriesPerRequest: null,
     });
     this.queue = new Queue<PingJob>(QUEUE_NAMES.maintenance, { connection: this.connection });

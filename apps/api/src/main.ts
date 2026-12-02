@@ -4,10 +4,11 @@ loadRootEnv();
 
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+import { NodeAdapter } from '@nestjs/platform-node';
+import { AppModule } from './app.module.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, new NodeAdapter());
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173' });
   const port = Number(process.env.API_PORT ?? 3000);
   await app.listen(port);
