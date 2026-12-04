@@ -7,6 +7,7 @@ import { decryptJson } from '@notifyhub/shared';
 import type { Job } from 'bullmq';
 import type { WorkerEnv } from '../config/env.js';
 import { ProviderRegistry } from '../provider/provider.registry.js';
+import { applyFailure } from './delivery-schedule.js';
 import { refreshMessageStatus } from './message-status.js';
 
 type ClaimedDelivery = Prisma.DeliveryGetPayload<{ include: { channel: true; message: true } }>;
@@ -37,11 +38,20 @@ export class DeliveryProcessor {
 
     const startedAt = Date.now();
     const result = await this.send(delivery);
+    const status = await this.complete(delivery, result, Date.now() - startedAt);
 
-    await this.complete(delivery, result, Date.now() - startedAt);
+    if (!status) {
+      this.logger.warn(
+        `Delivery ${deliveryId} was taken over before attempt ${delivery.attemptCount} finished; ` +
+          `discarding its result (${result.ok ? 'SENT' : result.code})`,
+      );
+
+      return;
+    }
 
     this.logger.log(
-      `Delivery ${deliveryId} ${result.ok ? 'SENT' : `FAILED (${result.code})`} via ${delivery.channel.type}`,
+      `Delivery ${deliveryId} attempt ${delivery.attemptCount} ` +
+        `${result.ok ? 'SENT' : `${status} (${result.code})`} via ${delivery.channel.type}`,
     );
   }
 
@@ -56,8 +66,15 @@ export class DeliveryProcessor {
           id: deliveryId,
           organizationId,
           status: { in: ['PENDING', 'QUEUED', 'RETRY_WAIT'] },
+          // 재시도 대기 시간이 지나기 전에는 남아 있던 작업이 와도 발송하지 않는다.
+          OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }],
         },
-        data: { status: 'SENDING', lockedAt: new Date(), attemptCount: { increment: 1 } },
+        data: {
+          status: 'SENDING',
+          lockedAt: new Date(),
+          nextAttemptAt: null,
+          attemptCount: { increment: 1 },
+        },
       });
 
       if (count === 0) {
@@ -107,17 +124,28 @@ export class DeliveryProcessor {
   }
 
   /**
-   * Phase 2에는 재시도가 없다. 재시도 가능한 실패도 FAILED로 기록하고 분류(FAILED_RETRYABLE)만 남긴다.
-   * 재시도와 백오프는 Phase 3에서 RETRY_WAIT로 이어 붙인다.
+   * 결과를 한 트랜잭션으로 기록한다. 이 시도가 여전히 SENDING일 때만 반영하며,
+   * Reconciler가 먼저 회수했다면 아무것도 덮어쓰지 않고 null을 반환한다.
    */
-  private async complete(
+  private complete(
     delivery: ClaimedDelivery,
     result: SendMessageResult,
     durationMs: number,
-  ): Promise<void> {
+  ): Promise<'SENT' | 'RETRY_WAIT' | 'FAILED' | null> {
     const finishedAt = new Date();
 
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      const status = result.ok
+        ? await this.markSent(tx, delivery, result.providerMessageId, finishedAt)
+        : await applyFailure(tx, delivery, result, {
+            baseMs: this.config.get('RETRY_BASE_MS', { infer: true }),
+            maxMs: this.config.get('RETRY_MAX_MS', { infer: true }),
+          });
+
+      if (!status) {
+        return null;
+      }
+
       await tx.deliveryAttempt.update({
         where: {
           deliveryId_attemptNumber: {
@@ -135,21 +163,30 @@ export class DeliveryProcessor {
         },
       });
 
-      await tx.delivery.update({
-        where: { id: delivery.id },
-        data: result.ok
-          ? {
-              status: 'SENT',
-              sentAt: finishedAt,
-              providerMessageId: result.providerMessageId ?? null,
-              lastErrorCode: null,
-              lockedAt: null,
-            }
-          : { status: 'FAILED', lastErrorCode: result.code, lockedAt: null },
-      });
-
       await refreshMessageStatus(tx, delivery.messageId);
+
+      return status;
     });
+  }
+
+  private async markSent(
+    tx: Prisma.TransactionClient,
+    delivery: ClaimedDelivery,
+    providerMessageId: string | undefined,
+    sentAt: Date,
+  ): Promise<'SENT' | null> {
+    const { count } = await tx.delivery.updateMany({
+      where: { id: delivery.id, status: 'SENDING', attemptCount: delivery.attemptCount },
+      data: {
+        status: 'SENT',
+        sentAt,
+        providerMessageId: providerMessageId ?? null,
+        lastErrorCode: null,
+        lockedAt: null,
+      },
+    });
+
+    return count === 1 ? 'SENT' : null;
   }
 }
 

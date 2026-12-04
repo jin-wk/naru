@@ -6,6 +6,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { DeliveryModule } from './delivery/delivery.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
 import { QueueModule } from './queue/queue.module.js';
+import { ReconcilerModule } from './reconciler/reconciler.module.js';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { QueueModule } from './queue/queue.module.js';
     QueueModule,
     OutboxModule,
     DeliveryModule,
+    ReconcilerModule,
   ],
 })
 export class WorkerModule {}

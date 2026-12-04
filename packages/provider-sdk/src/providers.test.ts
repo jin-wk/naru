@@ -204,3 +204,21 @@ test('network failure and timeout are retryable with distinct codes', async () =
     [false, 'TIMEOUT', true],
   );
 });
+
+test('429: 본문의 retry_after(Telegram, Discord)도 대기 시간으로 해석한다', async () => {
+  const telegram = new TelegramProvider({ baseUrl });
+  respond(429, { ok: false, parameters: { retry_after: 7 } });
+
+  const fromTelegram = await telegram.send(
+    input({ channelType: 'TELEGRAM', credentials: { botToken: 't' }, config: { chatId: '1' } }),
+  );
+
+  respond(429, { retry_after: 1.5 });
+
+  const fromDiscord = await new DiscordProvider({ baseUrl }).send(
+    input({ channelType: 'DISCORD', credentials: { webhookUrl: `${baseUrl}/hook` } }),
+  );
+
+  assert.equal(!fromTelegram.ok && fromTelegram.retryAfterMs, 7000);
+  assert.equal(!fromDiscord.ok && fromDiscord.retryAfterMs, 1500);
+});

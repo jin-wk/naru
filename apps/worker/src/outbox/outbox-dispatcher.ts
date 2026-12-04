@@ -102,7 +102,8 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM outbox_event
-        WHERE status = 'PENDING'::outbox_status AND available_at <= now()
+        WHERE status = 'PENDING'::outbox_status
+          AND available_at <= ${new Date().toISOString()}::timestamptz AT TIME ZONE 'UTC'
         ORDER BY created_at
         LIMIT ${BATCH_SIZE}
         FOR UPDATE SKIP LOCKED`;
@@ -136,7 +137,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
         SEND_JOB_NAME,
         { deliveryId: payload.deliveryId, organizationId: payload.organizationId },
         {
-          jobId: buildDeliveryJobId(payload.deliveryId, payload.queueEpoch),
+          jobId: buildDeliveryJobId(payload.deliveryId, payload.queueEpoch, payload.attemptCount),
           attempts: 1,
           removeOnComplete: { age: 3600 },
           removeOnFail: { age: 24 * 3600 },
@@ -148,9 +149,14 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
           where: { id: event.id, status: 'PROCESSING' },
           data: { status: 'PUBLISHED', publishedAt: new Date(), lockedAt: null, lockedBy: null },
         }),
-        // Worker가 먼저 집어 가면 이미 SENDING 이상이므로 PENDING일 때만 QUEUED로 바꾼다.
+        // Worker가 먼저 집어 가면 이미 SENDING 이상이다. 그 시도가 벌써 실패해 다음 재시도를
+        // 기다리는 중일 수도 있으므로 시도 횟수까지 같을 때만 QUEUED로 바꾼다.
         this.prisma.delivery.updateMany({
-          where: { id: payload.deliveryId, status: 'PENDING' },
+          where: {
+            id: payload.deliveryId,
+            status: { in: ['PENDING', 'RETRY_WAIT'] },
+            attemptCount: payload.attemptCount ?? 0,
+          },
           data: { status: 'QUEUED' },
         }),
       ]);

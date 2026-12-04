@@ -5,6 +5,8 @@
 //   POST /<provider>/500    500 (재시도 가능 실패)
 //   POST /<provider>/429    429 + Retry-After: 2
 //   POST /<provider>/slow   15초 후 200 (타임아웃 검증)
+//   POST /<provider>/flaky/<N>/<아무 값>   같은 경로의 처음 N번은 500, 이후 200 (재시도 검증)
+//   POST /<provider>/hang/<N>/<아무 값>    같은 경로의 처음 N번은 15초 지연, 이후 200 (Worker 중단 검증)
 //   GET  /requests          지금까지 받은 요청 목록(JSON)
 import { createServer } from 'node:http';
 
@@ -26,7 +28,7 @@ createServer((request, response) => {
   request.on('end', () => {
     received.push({ at: new Date().toISOString(), path: request.url, body: raw });
 
-    const mode = request.url?.split('/').filter(Boolean)[1];
+    const [, mode, argument] = request.url?.split('/').filter(Boolean) ?? [];
     const reply = (status, headers = {}, body = 'ok') => {
       response.writeHead(status, headers);
       response.end(body);
@@ -39,6 +41,16 @@ createServer((request, response) => {
         return reply(500, {}, 'internal');
       case '429':
         return reply(429, { 'retry-after': '2' }, 'rate_limited');
+      case 'flaky': {
+        const seen = received.filter((entry) => entry.path === request.url).length;
+
+        return seen <= Number(argument) ? reply(500, {}, 'internal') : reply(200);
+      }
+      case 'hang': {
+        const seen = received.filter((entry) => entry.path === request.url).length;
+
+        return seen <= Number(argument) ? void setTimeout(() => reply(200), 15_000) : reply(200);
+      }
       case 'slow':
         return void setTimeout(() => reply(200), 15_000);
       default:

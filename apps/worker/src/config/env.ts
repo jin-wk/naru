@@ -18,6 +18,13 @@ export const workerEnvSchema = z.object({
   WORKER_HEALTH_PORT: positiveInt(3001),
   SEND_TIMEOUT_MS: positiveInt(10_000),
   DELIVERY_CONCURRENCY: positiveInt(5),
+  // 재시도: base * 2^(n-1), 최대 max. 총 시도 횟수는 채널의 maxAttempts
+  RETRY_BASE_MS: positiveInt(5_000),
+  RETRY_MAX_MS: positiveInt(15 * 60_000),
+  // Reconciler. SENDING_STALE_MS는 SEND_TIMEOUT_MS보다 커야 한다.
+  RECONCILE_INTERVAL_MS: positiveInt(15_000),
+  SENDING_STALE_MS: positiveInt(60_000),
+  QUEUED_STALE_MS: positiveInt(60_000),
   // Provider API 기본 주소 재정의(테스트용 mock 서버)
   RESEND_BASE_URL: optionalUrl,
   SLACK_API_BASE_URL: optionalUrl,

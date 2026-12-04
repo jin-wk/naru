@@ -81,6 +81,7 @@ export class MessageService {
             organizationId: auth.organizationId,
             channelType: channels.get(delivery.channelId) ?? 'EMAIL',
             queueEpoch: 0,
+            attemptCount: 0,
           };
 
           return {

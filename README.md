@@ -163,7 +163,7 @@ packages/
 | Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels` |
 | API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함) |
 
-Phase 2의 한계(Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker는 아직 없습니다.
+Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker는 아직 없습니다.
 
 ### 검증 방법과 결과
 
@@ -182,12 +182,39 @@ Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 �
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
 
-단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반) 총 14건.
+단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산. 총 19건.
 
 **아직 검증하지 못한 것**
 - 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
 - Clerk 보호 엔드포인트(`/v1/projects` 등)의 실제 Clerk 토큰 경로. Clerk 가드는 Phase 1에서 로그인과 `/v1/me`로 확인했고, 이번 E2E에서는 가짜 가드를 썼습니다.
-- Worker 다중 인스턴스 동시 실행과 Valkey 유실 상황은 Phase 3의 장애 주입 테스트 범위입니다.
+- Worker 다중 인스턴스 동시 실행. Valkey 유실과 Worker 강제 종료는 아래 Phase 3의 장애 주입 검증에서 다룹니다.
+
+## 현재 구현된 것 (Phase 3 진행 중: 재시도와 복구)
+
+| 영역 | 내용 |
+|---|---|
+| 재시도 | 재시도 가능한 실패는 `RETRY_WAIT`로 두고 다음 시각을 PostgreSQL(Outbox `availableAt`)에 예약. 지수 백오프 + jitter(5초부터 최대 15분), `Retry-After` 존중, 총 시도 횟수는 채널의 `maxAttempts`(기본 5) |
+| Reconciler | `SENDING`에 멈춘 Delivery 회수(`WORKER_LOST`), 큐에서 사라진 작업 재등록, 발행 후 7일 지난 Outbox 정리. Valkey 유실에 영향받지 않도록 BullMQ 반복 작업이 아닌 Worker 내부 루프로 실행 |
+| 경합 방지 | 결과 기록과 복구는 모두 조건부 UPDATE. 회수된 시도의 늦은 결과는 덮어쓰지 않음 |
+
+발송은 at-least-once입니다. Worker가 Provider에 전달한 직후 결과를 저장하기 전에 죽으면 재시도가 중복 발송이 될 수 있습니다. Email(Resend)은 `Idempotency-Key`로 막지만 Slack, Discord, Telegram은 막을 수 없습니다.
+
+### 장애 주입 검증
+
+`pnpm build && pnpm --filter @notifyhub/worker e2e`로 재현합니다. 전용 DB(`notifyhub_e2e`)와 Valkey DB 1을 쓰며 준비 방법은 `apps/worker/e2e/reliability.mjs` 상단에 있습니다.
+
+| 시나리오 | 결과 |
+|---|---|
+| 두 번 500 후 성공 | 3번째 시도에 `COMPLETED` |
+| 계속 500 | 정확히 5회 시도 후 `FAILED` |
+| 400 | 재시도 없이 `FAILED` |
+| 429 + `Retry-After: 2` | 2초 이후에 재시도 |
+| 발송 중 Worker `SIGKILL` | `WORKER_LOST` 기록 후 재시도해 `COMPLETED` |
+| `QUEUED` 상태에서 Valkey 비우기 | 재등록 후 `COMPLETED`, 각 1회 발송 |
+| `RETRY_WAIT` 상태에서 Valkey 비우기 | 예약대로 이어져 종단 상태 도달 |
+| 큐에 밀려 있는 작업 / 실패 상태로 남은 작업 | 중복 등록하지 않음 / 제거 후 재등록 |
+
+Phase 3의 남은 작업: Idempotency-Key, 수동 재시도 API, Provider Rate Limit, Circuit Breaker, Webhook.
 
 ## 로드맵
 
@@ -195,7 +222,7 @@ Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 �
 |---|---|---|
 | 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
-| 3. Reliability | Idempotency, 재시도/백오프, Rate Limit, Circuit Breaker, Reconciler, Webhook | 📐 |
+| 3. Reliability | 재시도/백오프·Reconciler(완료), Idempotency, Rate Limit, Circuit Breaker, Webhook | 🚧 |
 | 4. Dashboard | 조직·채널·템플릿 관리, 발송 이력·타임라인, 사용량 통계 | 📐 |
 | 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
 

@@ -72,7 +72,7 @@ export function httpFailure(
   body: unknown,
 ): Extract<SendMessageResult, { ok: false }> {
   const retryable = status === 429 || status >= 500;
-  const retryAfterSeconds = Number(headers.get('retry-after'));
+  const retryAfterSeconds = Number(headers.get('retry-after') ?? bodyRetryAfter(body));
 
   return {
     ok: false,
@@ -85,6 +85,15 @@ export function httpFailure(
         : undefined,
     raw: body,
   };
+}
+
+/** Discord는 retry_after, Telegram은 parameters.retry_after(초)에 대기 시간을 담는다. */
+function bodyRetryAfter(body: unknown): unknown {
+  if (!isRecord(body)) {
+    return undefined;
+  }
+
+  return isRecord(body.parameters) ? body.parameters.retry_after : body.retry_after;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

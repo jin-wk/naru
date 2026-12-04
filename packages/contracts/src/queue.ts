@@ -33,9 +33,18 @@ export type DeliveryEnqueuePayload = {
   organizationId: string;
   channelType: ChannelType;
   queueEpoch: number;
+  /** 등록 시점까지 수행한 시도 횟수. 재시도마다 jobId가 달라지게 한다. */
+  attemptCount?: number;
 };
 
-/** BullMQ는 커스텀 jobId에 ':'를 허용하지 않는다. */
-export function buildDeliveryJobId(deliveryId: string, queueEpoch: number): string {
-  return `${deliveryId}-${queueEpoch}`;
+/**
+ * 같은 시도의 중복 등록은 막고(BullMQ는 같은 jobId를 무시한다), 다음 시도는 새 작업이 되게 한다.
+ * BullMQ는 커스텀 jobId에 ':'를 허용하지 않는다.
+ */
+export function buildDeliveryJobId(
+  deliveryId: string,
+  queueEpoch: number,
+  attemptCount = 0,
+): string {
+  return `${deliveryId}-${queueEpoch}-${attemptCount}`;
 }
