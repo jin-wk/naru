@@ -71,9 +71,7 @@ export function DashboardPreview() {
       <Surface className="overflow-visible">
         <UsageChart usage={EXAMPLE} />
       </Surface>
-      <figcaption className="text-xs text-muted">
-        대시보드 개요 화면의 예시 데이터입니다.
-      </figcaption>
+      <figcaption className="text-xs text-muted">이해를 돕기 위한 예시 데이터입니다.</figcaption>
     </figure>
   );
 }

@@ -77,7 +77,12 @@ export function Landing({ headerAction, action }: { headerAction?: ReactNode; ac
         </section>
 
         <section className="border-t border-line py-14">
-          <h2 className="mb-8 text-2xl font-semibold tracking-tight">대시보드</h2>
+          <div className="mb-8 space-y-2">
+            <h2 className="text-2xl font-semibold tracking-tight">발송 현황을 한눈에</h2>
+            <p className="text-muted">
+              성공률과 실패 건수, 시간대별 발송 추이를 한 화면에서 확인합니다.
+            </p>
+          </div>
           <DashboardPreview />
         </section>
       </main>
