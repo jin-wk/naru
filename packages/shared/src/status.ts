@@ -17,10 +17,11 @@ export type MessageStatusValue =
   | 'CANCELED';
 
 const ALLOWED_TRANSITIONS: Record<DeliveryStatusValue, readonly DeliveryStatusValue[]> = {
-  PENDING: ['QUEUED', 'SENDING', 'CANCELED'],
-  QUEUED: ['SENDING', 'CANCELED'],
+  // 발송 전에 FAILED가 되는 것은 채널이 비활성화되거나 삭제된 경우다.
+  PENDING: ['QUEUED', 'SENDING', 'FAILED', 'CANCELED'],
+  QUEUED: ['SENDING', 'FAILED', 'CANCELED'],
   SENDING: ['SENT', 'RETRY_WAIT', 'FAILED'],
-  RETRY_WAIT: ['QUEUED', 'SENDING', 'CANCELED'],
+  RETRY_WAIT: ['QUEUED', 'SENDING', 'FAILED', 'CANCELED'],
   SENT: ['DELIVERED'],
   DELIVERED: [],
   // 수동 재시도에서만 사용한다. 큐 등록(QUEUED)은 다른 발송과 같이 Dispatcher가 한다.

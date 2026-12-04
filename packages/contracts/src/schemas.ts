@@ -79,6 +79,22 @@ export type CreateChannelInput = z.infer<typeof createChannelSchema>;
 
 export const listChannelsQuerySchema = z.object({ projectId: z.string().min(1) });
 
+/**
+ * 채널 수정. 타입과 프로젝트는 바꿀 수 없다. credentials와 config는 보낸 것으로 통째로 교체하며,
+ * 타입별 형식은 API가 생성 스키마로 다시 검사한다.
+ */
+export const updateChannelSchema = z
+  .object({
+    name: name.optional(),
+    enabled: z.boolean().optional(),
+    maxAttempts: z.number().int().min(1).max(10).optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
+    credentials: z.record(z.string(), z.string()).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: 'Nothing to update' });
+export type UpdateChannelInput = z.infer<typeof updateChannelSchema>;
+
 export const createMessageSchema = z.object({
   subject: z.string().max(200).optional(),
   text: z.string().min(1).max(10_000),

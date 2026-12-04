@@ -39,16 +39,20 @@ export class DeliveryProcessor {
   ) {}
 
   async process(job: Job<SendDeliveryJob>, token?: string): Promise<void> {
-    const channelId = await this.findClaimableChannel(job.data);
+    const target = await this.findClaimable(job.data);
 
-    if (!channelId) {
+    if (!target) {
       this.skip(job.data.deliveryId);
 
       return;
     }
 
+    if (!target.channel.enabled || target.channel.deletedAt) {
+      return this.failUnavailable(job.data, target.messageId);
+    }
+
     // 차단 여부는 선점 전에 확인한다. 보내지 않은 작업이 시도 횟수와 이력을 쓰면 안 된다.
-    const permit = this.circuits.tryAcquire(channelId);
+    const permit = this.circuits.tryAcquire(target.channelId);
 
     if (!permit.allowed) {
       return this.defer(job, token, permit.retryAfterMs);
@@ -104,16 +108,37 @@ export class DeliveryProcessor {
     this.logger.warn(`Delivery ${deliveryId} is not claimable; skipping`);
   }
 
-  private async findClaimableChannel({
-    deliveryId,
-    organizationId,
-  }: SendDeliveryJob): Promise<string | null> {
-    const delivery = await this.prisma.delivery.findFirst({
+  private findClaimable({ deliveryId, organizationId }: SendDeliveryJob) {
+    return this.prisma.delivery.findFirst({
       where: claimable(deliveryId, organizationId),
-      select: { channelId: true },
+      select: {
+        channelId: true,
+        messageId: true,
+        channel: { select: { enabled: true, deletedAt: true } },
+      },
+    });
+  }
+
+  /** 비활성화되거나 삭제된 채널로는 보내지 않는다. 채널을 다시 켜면 수동 재시도할 수 있다. */
+  private async failUnavailable(
+    { deliveryId, organizationId }: SendDeliveryJob,
+    messageId: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.delivery.updateMany({
+        where: claimable(deliveryId, organizationId),
+        data: { status: 'FAILED', nextAttemptAt: null, lastErrorCode: 'CHANNEL_DISABLED' },
+      });
+
+      if (count === 0) {
+        return;
+      }
+
+      await refreshMessageStatus(tx, messageId);
+      await publishDeliveryWebhooks(tx, deliveryId, 'delivery.failed');
     });
 
-    return delivery?.channelId ?? null;
+    this.logger.warn(`Delivery ${deliveryId} FAILED (CHANNEL_DISABLED)`);
   }
 
   /**

@@ -1,7 +1,27 @@
-import { createRootRoute, createRoute, Outlet } from '@tanstack/react-router';
-import { Home } from './routes/home';
+import { createRootRoute, createRoute } from '@tanstack/react-router';
+import { Shell } from './components/shell';
+import { ApiKeysPage } from './pages/api-keys';
+import { ChannelsPage } from './pages/channels';
+import { ProjectsPage } from './pages/projects';
 
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: Home });
+const rootRoute = createRootRoute({ component: Shell });
 
-export const routeTree = rootRoute.addChildren([indexRoute]);
+const projectsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  component: ProjectsPage,
+});
+
+const channelsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/channels',
+  component: ChannelsPage,
+});
+
+const apiKeysRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/api-keys',
+  component: ApiKeysPage,
+});
+
+export const routeTree = rootRoute.addChildren([projectsRoute, channelsRoute, apiKeysRoute]);

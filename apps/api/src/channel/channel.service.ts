@@ -1,8 +1,13 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { type CreateChannelInput, ERROR_CODES } from '@notifyhub/contracts';
-import { Prisma, PrismaService } from '@notifyhub/database';
-import { CURRENT_KEY_VERSION, encryptJson } from '@notifyhub/shared';
+import {
+  type CreateChannelInput,
+  createChannelSchema,
+  ERROR_CODES,
+  type UpdateChannelInput,
+} from '@notifyhub/contracts';
+import { type Channel, Prisma, PrismaService } from '@notifyhub/database';
+import { CURRENT_KEY_VERSION, decryptJson, encryptJson } from '@notifyhub/shared';
 import { AppException } from '../common/app-exception.js';
 import { assertProjectInOrganization } from '../common/project.js';
 import type { ApiEnv } from '../config/env.js';
@@ -49,12 +54,83 @@ export class ChannelService {
         select: PUBLIC_FIELDS,
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw AppException.conflict('A channel with this name already exists in the project');
-      }
-
-      throw error;
+      throw toNameConflict(error);
     }
+  }
+
+  async update(organizationId: string, channelId: string, input: UpdateChannelInput) {
+    const channel = await this.findActive(organizationId, channelId);
+    const { name, enabled, maxAttempts } = input;
+    const secrets = input.config || input.credentials ? this.replaceSettings(channel, input) : {};
+
+    try {
+      return await this.prisma.channel.update({
+        where: { id: channel.id },
+        data: { name, enabled, maxAttempts, ...secrets },
+        select: PUBLIC_FIELDS,
+      });
+    } catch (error) {
+      throw toNameConflict(error);
+    }
+  }
+
+  /**
+   * 발송 이력이 채널을 참조하므로 표시만 한다. 같은 이름을 다시 쓸 수 있도록 이름을 바꿔 둔다.
+   * 대기 중인 Delivery는 Worker가 보내지 않고 FAILED로 끝낸다.
+   */
+  async remove(organizationId: string, channelId: string): Promise<void> {
+    const channel = await this.findActive(organizationId, channelId);
+
+    await this.prisma.channel.update({
+      where: { id: channel.id },
+      data: {
+        deletedAt: new Date(),
+        enabled: false,
+        name: `${channel.name} (deleted ${channel.id})`,
+      },
+    });
+  }
+
+  private async findActive(organizationId: string, channelId: string): Promise<Channel> {
+    const channel = await this.prisma.channel.findFirst({
+      where: { id: channelId, organizationId, deletedAt: null },
+    });
+
+    if (!channel) {
+      throw AppException.notFound('Channel not found');
+    }
+
+    return channel;
+  }
+
+  /** 바꾼 뒤의 모습이 생성 규칙을 만족하는지 검사한다. 보내지 않은 쪽은 기존 값을 쓴다. */
+  private replaceSettings(channel: Channel, input: UpdateChannelInput) {
+    const parsed = createChannelSchema.safeParse({
+      projectId: channel.projectId,
+      type: channel.type,
+      name: input.name ?? channel.name,
+      config: input.config ?? channel.config,
+      credentials: input.credentials ?? decryptJson(channel.credentialsEnc, channel.keyVersion),
+    });
+
+    if (!parsed.success) {
+      throw AppException.validation(
+        'Invalid credentials or config for this channel type',
+        parsed.error.issues.map(({ path, message }) => ({ path: path.map(String), message })),
+      );
+    }
+
+    if (!input.credentials) {
+      return { config: parsed.data.config };
+    }
+
+    this.assertWebhookHost(parsed.data);
+
+    return {
+      config: parsed.data.config,
+      credentialsEnc: new Uint8Array(encryptJson(parsed.data.credentials)),
+      keyVersion: CURRENT_KEY_VERSION,
+    };
   }
 
   async list(organizationId: string, projectId: string) {
@@ -91,4 +167,12 @@ export class ChannelService {
       );
     }
   }
+}
+
+function toNameConflict(error: unknown): unknown {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    return AppException.conflict('A channel with this name already exists in the project');
+  }
+
+  return error;
 }

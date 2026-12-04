@@ -21,6 +21,7 @@ import {
 import { createPrismaClient } from '@notifyhub/database';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
+import { channelScenarios } from './channels.mjs';
 import { webhookScenarios } from './webhooks.mjs';
 
 const DATABASE_URL =
@@ -376,6 +377,17 @@ async function scenarios() {
     stop,
     startWorker,
     startStrictApi,
+    sinkRequests,
+  });
+  await channelScenarios({
+    sink: SINK,
+    slackQueue,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
     sinkRequests,
   });
 

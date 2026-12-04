@@ -3,7 +3,7 @@
 Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Gateway SaaS**입니다.
 개발자는 REST API로 메시지를 보내고, 비즈니스 사용자는 웹 대시보드에서 채널·템플릿·발송 내역을 관리합니다.
 
-> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability) 완료.
+> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability) 완료. Phase 4(Dashboard) 진행 중.
 > 이 README는 구현된 것과 설계만 된 것을 구분해서 적습니다. 아래 표기를 참고하세요.
 > ✅ 구현·검증됨 · 📐 설계 완료, 구현 예정
 
@@ -128,7 +128,7 @@ type SendMessageResult =
 apps/
   api/        NestJS HTTP API — 인증(Clerk, API Key), 프로젝트·API Key·채널·메시지, Outbox 기록
   worker/     NestJS standalone — Outbox Dispatcher, Provider별 BullMQ 컨슈머, 발송·이력 기록
-  web/        React 19 + TanStack Router/Query + Rsbuild, Clerk 로그인
+  web/        React 19 + TanStack Router/Query + Rsbuild + Tailwind CSS 대시보드
 packages/
   database/   Prisma 스키마·마이그레이션, 클라이언트 팩토리
   contracts/  zod 요청 스키마, 에러 코드, 큐·잡 타입
@@ -163,7 +163,7 @@ tests/
 
 | 인증 | 엔드포인트 |
 |---|---|
-| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `/v1/webhooks`(아래 Phase 3) |
+| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/webhooks`(아래 Phase 3) |
 | API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry` |
 
 Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker도 Phase 2에는 없었습니다.
@@ -274,6 +274,18 @@ const valid =
 | 삭제한 엔드포인트 / 다른 조직 | 대기 이벤트 폐기 / 404 |
 | 리다이렉트, 내부 주소 URL | 따라가지 않음 / 전송 시 차단, 등록 시 400 |
 
+## 현재 구현된 것 (Phase 4 진행 중: 대시보드 기반)
+
+| 영역 | 내용 |
+|---|---|
+| 웹 | React 19 + TanStack Router/Query + Tailwind CSS 4. Clerk 로그인, 프로젝트 전환, API 오류 표시 |
+| 프로젝트 | 생성·목록 |
+| API Key | 발급(원문은 한 번만 표시)·목록·폐기 |
+| 채널 | 타입별 입력 폼, 수정, 자격 증명 교체, 사용 중지, 삭제 |
+| 채널 API | `PATCH /v1/channels/:id`, `DELETE /v1/channels/:id`(soft delete, 이름 재사용 가능). 중지·삭제한 채널의 대기 중 Delivery는 보내지 않고 `FAILED`(`CHANNEL_DISABLED`) 처리 |
+
+남은 작업: 메시지 발송·이력 화면, 템플릿, Webhook 화면, 사용량 통계. 멤버 초대는 이후 단계로 미뤘습니다.
+
 ## 로드맵
 
 | Phase | 내용 | 상태 |
@@ -281,7 +293,7 @@ const valid =
 | 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
 | 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
-| 4. Dashboard | 조직·채널·템플릿 관리, 발송 이력·타임라인, 사용량 통계 | 📐 |
+| 4. Dashboard | 프로젝트·API Key·채널 관리(완료), 발송 이력·타임라인, 템플릿, Webhook 화면, 사용량 통계 | 🚧 |
 | 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
 
 Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
