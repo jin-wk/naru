@@ -20,6 +20,7 @@ export class ApiError extends Error {
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 /** Clerk 세션 토큰을 실어 호출한다. 실패하면 API의 오류 형식을 ApiError로 바꿔 던진다. */
@@ -27,11 +28,12 @@ export function useApi() {
   const { getToken } = useAuth();
 
   return useCallback(
-    async <T>(path: string, { method = 'GET', body }: RequestOptions = {}): Promise<T> => {
+    async <T>(path: string, { method = 'GET', body, headers }: RequestOptions = {}): Promise<T> => {
       const token = await getToken();
       const response = await fetch(API_URL + path, {
         method,
         headers: {
+          ...headers,
           authorization: `Bearer ${token}`,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },

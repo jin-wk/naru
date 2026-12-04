@@ -13,15 +13,14 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger
 import {
   type CreateMessageInput,
   createMessageSchema,
-  idempotencyKeySchema,
   type ListMessagesQuery,
   listMessagesQuerySchema,
 } from '@notifyhub/contracts';
 import { ApiKeyGuard } from '../auth/api-key.guard.js';
 import { CurrentApiKey } from '../auth/auth.decorators.js';
 import type { ApiKeyContext } from '../auth/auth.types.js';
-import { AppException } from '../common/app-exception.js';
 import { SECURITY } from '../swagger.js';
+import { IDEMPOTENCY_API_HEADER, parseIdempotencyKey } from './idempotency-header.js';
 import { MessageService } from './message.service.js';
 
 @ApiTags('Messages')
@@ -33,11 +32,7 @@ export class MessageController {
 
   /** 저장만 하고 202로 응답한다. 실제 발송은 비동기로 처리된다. */
   @ApiOperation({ summary: '메시지 발송 요청 (비동기, 202)' })
-  @ApiHeader({
-    name: 'Idempotency-Key',
-    required: false,
-    description: '같은 키의 재요청은 24시간 동안 처음 응답을 그대로 돌려준다',
-  })
+  @ApiHeader(IDEMPOTENCY_API_HEADER)
   @Post()
   @HttpCode(202)
   create(
@@ -69,18 +64,4 @@ export class MessageController {
   get(@CurrentApiKey() auth: ApiKeyContext, @Param('messageId') messageId: string) {
     return this.messages.get(auth, messageId);
   }
-}
-
-function parseIdempotencyKey(value: string | undefined): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  const parsed = idempotencyKeySchema.safeParse(value);
-
-  if (!parsed.success) {
-    throw AppException.validation('Invalid Idempotency-Key header', parsed.error.issues);
-  }
-
-  return parsed.data;
 }

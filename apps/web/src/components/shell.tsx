@@ -70,6 +70,7 @@ function Dashboard() {
 }
 
 const TABS = [
+  { to: '/projects/$projectId/messages', label: '메시지' },
   { to: '/projects/$projectId/channels', label: '채널' },
   { to: '/projects/$projectId/api-keys', label: 'API Key' },
 ] as const;

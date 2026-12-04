@@ -22,6 +22,7 @@ import { createPrismaClient } from '@notifyhub/database';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { channelScenarios } from './channels.mjs';
+import { dashboardMessageScenarios } from './dashboard-messages.mjs';
 import { webhookScenarios } from './webhooks.mjs';
 
 const DATABASE_URL =
@@ -377,6 +378,17 @@ async function scenarios() {
     stop,
     startWorker,
     startStrictApi,
+    sinkRequests,
+  });
+  await dashboardMessageScenarios({
+    sink: SINK,
+    prisma,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
     sinkRequests,
   });
   await channelScenarios({

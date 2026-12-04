@@ -11,12 +11,18 @@ import type { ApiKeyContext } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
 import { claimKey, findReplay, isUniqueViolation } from './idempotency.js';
 
+/** 어느 조직의 어느 프로젝트를 다루는지. API Key와 대시보드(Clerk) 호출이 함께 쓴다. */
+export type MessageScope = Pick<ApiKeyContext, 'organizationId' | 'projectId'>;
+
 const DELIVERY_SELECT = {
   id: true,
   channelId: true,
+  // 삭제한 채널의 발송 이력도 이름을 보여줄 수 있게 함께 내려준다.
+  channel: { select: { name: true, type: true } },
   recipient: true,
   status: true,
   attemptCount: true,
+  nextAttemptAt: true,
   providerMessageId: true,
   lastErrorCode: true,
   sentAt: true,
@@ -54,7 +60,7 @@ export class MessageService {
    * 큐 등록은 API가 하지 않고 Worker의 Outbox Dispatcher가 담당한다.
    * Idempotency-Key가 있으면 키와 응답도 같은 트랜잭션에 남겨 중복 생성을 막는다.
    */
-  async create(auth: ApiKeyContext, input: CreateMessageInput, idempotencyKey?: string) {
+  async create(auth: MessageScope, input: CreateMessageInput, idempotencyKey?: string) {
     const idempotent = idempotencyKey
       ? { projectId: auth.projectId, key: idempotencyKey, requestHash: hashRequest(input) }
       : undefined;
@@ -106,7 +112,7 @@ export class MessageService {
    * 최종 실패한 Delivery를 다시 발송한다. 시도 번호는 이어지고(이력 보존), 재시도 예산은 새로 받는다.
    * 삭제되거나 비활성화된 채널의 Delivery는 대상에서 제외한다.
    */
-  async retry(auth: ApiKeyContext, messageId: string) {
+  async retry(auth: MessageScope, messageId: string) {
     await this.get(auth, messageId);
 
     const retried = await this.prisma.$transaction(async (tx) => {
@@ -158,7 +164,7 @@ export class MessageService {
 
   private async insertMessage(
     tx: Prisma.TransactionClient,
-    auth: ApiKeyContext,
+    auth: MessageScope,
     input: CreateMessageInput,
     channels: Map<string, string>,
   ) {
@@ -197,7 +203,7 @@ export class MessageService {
     };
   }
 
-  async list(auth: ApiKeyContext, query: ListMessagesQuery) {
+  async list(auth: MessageScope, query: ListMessagesQuery) {
     const rows = await this.prisma.message.findMany({
       where: { organizationId: auth.organizationId, projectId: auth.projectId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -212,7 +218,7 @@ export class MessageService {
     return { data, nextCursor: hasMore ? (data.at(-1)?.id ?? null) : null };
   }
 
-  async get(auth: ApiKeyContext, messageId: string) {
+  async get(auth: MessageScope, messageId: string) {
     const message = await this.prisma.message.findFirst({
       where: { id: messageId, organizationId: auth.organizationId, projectId: auth.projectId },
       select: {
@@ -234,7 +240,7 @@ export class MessageService {
     return message;
   }
 
-  private async loadChannels(auth: ApiKeyContext, input: CreateMessageInput) {
+  private async loadChannels(auth: MessageScope, input: CreateMessageInput) {
     const channelIds = [...new Set(input.targets.map((target) => target.channelId))];
 
     const channels = await this.prisma.channel.findMany({

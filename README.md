@@ -163,7 +163,7 @@ tests/
 
 | 인증 | 엔드포인트 |
 |---|---|
-| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/webhooks`(아래 Phase 3) |
+| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/projects/:projectId/messages`(발송·조회·재시도), `/v1/webhooks`(아래 Phase 3) |
 | API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry` |
 
 Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker도 Phase 2에는 없었습니다.
@@ -274,7 +274,7 @@ const valid =
 | 삭제한 엔드포인트 / 다른 조직 | 대기 이벤트 폐기 / 404 |
 | 리다이렉트, 내부 주소 URL | 따라가지 않음 / 전송 시 차단, 등록 시 400 |
 
-## 현재 구현된 것 (Phase 4 진행 중: 대시보드 기반)
+## 현재 구현된 것 (Phase 4 진행 중: 대시보드 기반·메시지)
 
 | 영역 | 내용 |
 |---|---|
@@ -284,7 +284,10 @@ const valid =
 | 채널 | 타입별 입력 폼, 수정, 자격 증명 교체, 사용 중지, 삭제 |
 | 채널 API | `PATCH /v1/channels/:id`, `DELETE /v1/channels/:id`(soft delete, 이름 재사용 가능). 중지·삭제한 채널의 대기 중 Delivery는 보내지 않고 `FAILED`(`CHANNEL_DISABLED`) 처리 |
 
-남은 작업: 메시지 발송·이력 화면, 템플릿, Webhook 화면, 사용량 통계. 멤버 초대는 이후 단계로 미뤘습니다.
+| 메시지 | 채널을 골라 발송(중복 제출은 `Idempotency-Key`로 방지), 이력(커서 페이지네이션), Delivery·시도 타임라인, 실패 건 재시도. 처리 중이면 2초마다 갱신 |
+| 메시지 API | `/v1/projects/:projectId/messages`(발송·목록·상세·재시도). Clerk 인증과 프로젝트 소유 확인을 쓰며 브라우저에 API Key를 두지 않음 |
+
+남은 작업: 템플릿, Webhook 화면, 사용량 통계. 멤버 초대는 이후 단계로 미뤘습니다.
 
 ## 로드맵
 
@@ -293,7 +296,7 @@ const valid =
 | 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
 | 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
-| 4. Dashboard | 프로젝트·API Key·채널 관리(완료), 발송 이력·타임라인, 템플릿, Webhook 화면, 사용량 통계 | 🚧 |
+| 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인(완료), 템플릿, Webhook 화면, 사용량 통계 | 🚧 |
 | 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
 
 Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
