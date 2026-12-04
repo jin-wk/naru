@@ -60,12 +60,16 @@ export function Landing({ headerAction, action }: { headerAction?: ReactNode; ac
         <section className="grid items-start gap-12 py-12 lg:grid-cols-2 lg:py-20">
           <div className="space-y-6 lg:pt-12">
             <h1 className="text-4xl leading-tight font-bold tracking-tight md:text-5xl md:leading-tight">
-              알림을 보내고,
+              알림 발송부터
               <br />
-              어디까지 갔는지 확인하세요
+              결과 확인까지
+              <br />
+              API 하나로
             </h1>
             <p className="max-w-md text-lg text-muted">
-              Email, Slack, Discord, Telegram 알림을 한곳에서 보내고 관리하는 서비스입니다.
+              여러 채널을 한 번에 연결합니다.
+              <br />
+              실패한 알림은 자동으로 다시 시도합니다.
             </p>
             <div className="flex flex-wrap items-center gap-3">{action}</div>
           </div>
@@ -73,9 +77,7 @@ export function Landing({ headerAction, action }: { headerAction?: ReactNode; ac
         </section>
 
         <section className="border-t border-line py-14">
-          <h2 className="mb-8 text-2xl font-semibold tracking-tight">
-            보낸 알림은 한 화면에서 봅니다
-          </h2>
+          <h2 className="mb-8 text-2xl font-semibold tracking-tight">대시보드</h2>
           <DashboardPreview />
         </section>
       </main>
