@@ -8,7 +8,8 @@ import {
 } from '@notifyhub/contracts';
 import {
   createEnqueueEvent,
-  type Prisma,
+  type MessageStatus,
+  Prisma,
   PrismaService,
   refreshMessageStatus,
 } from '@notifyhub/database';
@@ -66,6 +67,51 @@ interface MessageContent {
 
 function unprocessable(code: ErrorCode, message: string, details?: unknown): AppException {
   return new AppException(code, message, HttpStatus.UNPROCESSABLE_ENTITY, details);
+}
+
+const STATES = {
+  succeeded: ['COMPLETED'],
+  failed: ['FAILED', 'PARTIALLY_FAILED'],
+  in_progress: ['PENDING', 'PROCESSING'],
+} satisfies Record<string, MessageStatus[]>;
+
+function messageFilters(
+  { state, channelId, q }: ListMessagesQuery,
+  cursor: { id: string; createdAt: Date } | null,
+): Prisma.MessageWhereInput[] {
+  const filters: Prisma.MessageWhereInput[] = [];
+
+  if (state) {
+    filters.push({ status: { in: STATES[state] } });
+  }
+
+  if (channelId) {
+    filters.push({ deliveries: { some: { channelId } } });
+  }
+
+  if (q) {
+    const contains = { contains: q, mode: 'insensitive' as const };
+
+    filters.push({
+      OR: [
+        { id: q },
+        { subject: contains },
+        { body: contains },
+        { deliveries: { some: { recipient: contains } } },
+      ],
+    });
+  }
+
+  if (cursor) {
+    filters.push({
+      OR: [
+        { createdAt: { lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+      ],
+    });
+  }
+
+  return filters;
 }
 
 @Injectable()
@@ -223,11 +269,23 @@ export class MessageService {
   }
 
   async list(auth: MessageScope, query: ListMessagesQuery) {
+    const scope = { organizationId: auth.organizationId, projectId: auth.projectId };
+    // 커서의 위치를 값으로 비교한다. 커서 메시지의 상태가 바뀌어 필터에서 빠져도 건너뛰는 항목이 없다.
+    const cursor = query.cursor
+      ? await this.prisma.message.findFirst({
+          where: { ...scope, id: query.cursor },
+          select: { id: true, createdAt: true },
+        })
+      : null;
+
+    if (query.cursor && !cursor) {
+      return { data: [], nextCursor: null };
+    }
+
     const rows = await this.prisma.message.findMany({
-      where: { organizationId: auth.organizationId, projectId: auth.projectId },
+      where: { ...scope, AND: messageFilters(query, cursor) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       select: { ...MESSAGE_SELECT, deliveries: { select: DELIVERY_SELECT } },
     });
 

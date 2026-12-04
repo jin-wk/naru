@@ -21,6 +21,7 @@ import {
 import { createPrismaClient } from '@notifyhub/database';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
+import { analyticsScenarios } from './analytics.mjs';
 import { channelScenarios } from './channels.mjs';
 import { dashboardMessageScenarios } from './dashboard-messages.mjs';
 import { templateScenarios } from './templates.mjs';
@@ -401,6 +402,16 @@ async function scenarios() {
     stop,
     startWorker,
     sinkRequests,
+  });
+  await analyticsScenarios({
+    sink: SINK,
+    prisma,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
   });
   await channelScenarios({
     sink: SINK,

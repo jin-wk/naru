@@ -1,7 +1,9 @@
-import type { Attempt, DeliveryStatus, MessageStatus } from '../lib/types';
+import { channelLabel } from '../lib/format';
+import type { Attempt, Delivery, DeliveryStatus, MessageStatus } from '../lib/types';
+import { ChannelIcon } from './icons';
 import { Badge } from './ui';
 
-type Tone = Parameters<typeof Badge>[0]['tone'];
+type Tone = NonNullable<Parameters<typeof Badge>[0]['tone']>;
 
 const STATUS: Record<MessageStatus | DeliveryStatus | Attempt['status'], [string, Tone]> = {
   PENDING: ['대기', 'gray'],
@@ -16,7 +18,7 @@ const STATUS: Record<MessageStatus | DeliveryStatus | Attempt['status'], [string
   DELIVERED: ['전달됨', 'green'],
   SUCCEEDED: ['성공', 'green'],
   FAILED: ['실패', 'red'],
-  FAILED_RETRYABLE: ['실패(재시도 가능)', 'amber'],
+  FAILED_RETRYABLE: ['실패, 재시도 가능', 'amber'],
   FAILED_PERMANENT: ['영구 실패', 'red'],
   TIMED_OUT: ['시간 초과', 'red'],
   CANCELED: ['취소', 'gray'],
@@ -26,4 +28,33 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS }) {
   const [label, tone] = STATUS[status];
 
   return <Badge tone={tone}>{label}</Badge>;
+}
+
+const TONE_STYLES: Record<Tone, string> = {
+  green: 'border-ok/30 bg-ok-soft text-ok',
+  gray: 'border-line bg-raised text-muted',
+  red: 'border-bad/30 bg-bad-soft text-bad',
+  amber: 'border-warn/30 bg-warn-soft text-warn',
+  blue: 'border-info/30 bg-info-soft text-info',
+};
+
+export const statusStyle = (status: keyof typeof STATUS) => TONE_STYLES[STATUS[status][1]];
+
+/** 목록에서 한 메시지가 어느 채널까지 갔는지 한 줄로 보여준다. 색은 Delivery 상태다. */
+export function RouteChips({ deliveries }: { deliveries: Delivery[] }) {
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {deliveries.map((delivery) => (
+        <li
+          key={delivery.id}
+          title={STATUS[delivery.status][0]}
+          className={`inline-flex max-w-44 items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${statusStyle(delivery.status)}`}
+        >
+          <ChannelIcon type={delivery.channel.type} className="size-3.5" />
+          <span className="truncate">{channelLabel(delivery.channel.name)}</span>
+          <span className="sr-only">{STATUS[delivery.status][0]}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }

@@ -5,10 +5,29 @@ import { useState } from 'react';
 import { useApi } from '../lib/api';
 import { messagesPath, queryKeys, useChannels, useTemplates } from '../lib/queries';
 import type { Channel, Message, Template } from '../lib/types';
+import { CHANNEL_NAMES, ChannelIcon, SendIcon } from './icons';
 import { readVariables, TemplatePreview, useVariables, VariableFields } from './template-fields';
-import { Button, Card, controlClass, ErrorMessage, Field, QueryState, TextField } from './ui';
+import {
+  Button,
+  controlClass,
+  EmptyState,
+  ErrorMessage,
+  Field,
+  Panel,
+  QueryState,
+  TextField,
+} from './ui';
 
-export function SendMessage({ projectId }: { projectId: string }) {
+/** 패널을 닫아도 작성하던 내용과 Idempotency-Key는 남는다. */
+export function SendMessage({
+  projectId,
+  open,
+  onClose,
+}: {
+  projectId: string;
+  open: boolean;
+  onClose: () => void;
+}) {
   const api = useApi();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -29,6 +48,7 @@ export function SendMessage({ projectId }: { projectId: string }) {
       }),
     onSuccess: async (message) => {
       await client.invalidateQueries({ queryKey: queryKeys.messages(projectId) });
+      void client.invalidateQueries({ queryKey: queryKeys.usage(projectId) });
       await navigate({
         to: '/projects/$projectId/messages/$messageId',
         params: { projectId, messageId: message.id },
@@ -39,10 +59,26 @@ export function SendMessage({ projectId }: { projectId: string }) {
   const usable = channels.data?.data.filter((channel) => channel.enabled) ?? [];
 
   return (
-    <Card title="메시지 보내기">
-      <QueryState query={channels} empty="먼저 채널을 추가하세요.">
+    <Panel title="메시지 보내기" open={open} onClose={onClose}>
+      <QueryState
+        query={channels}
+        empty={
+          <EmptyState
+            title="먼저 채널이 필요합니다"
+            action={
+              <Link
+                to="/projects/$projectId/channels"
+                params={{ projectId }}
+                className="font-medium text-accent underline"
+              >
+                채널 추가하러 가기
+              </Link>
+            }
+          />
+        }
+      >
         <form
-          className="space-y-3"
+          className="space-y-4"
           onChange={() => setIdempotencyKey(crypto.randomUUID())}
           onSubmit={(event) => {
             event.preventDefault();
@@ -65,9 +101,9 @@ export function SendMessage({ projectId }: { projectId: string }) {
           }}
         >
           <fieldset className="space-y-2">
-            <legend className="text-sm text-slate-600">보낼 채널</legend>
+            <legend className="mb-2 text-sm font-medium">보낼 채널</legend>
             {usable.length === 0 && (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted">
                 사용 중인 채널이 없습니다.{' '}
                 <Link
                   to="/projects/$projectId/channels"
@@ -126,13 +162,14 @@ export function SendMessage({ projectId }: { projectId: string }) {
               </Field>
             </>
           )}
+          <ErrorMessage error={send.error} />
           <Button type="submit" disabled={send.isPending || selected.length === 0}>
+            <SendIcon />
             보내기
           </Button>
         </form>
-        <ErrorMessage error={send.error} />
       </QueryState>
-    </Card>
+    </Panel>
   );
 }
 
@@ -149,14 +186,23 @@ function Target({
   const telegram = channel.type === 'TELEGRAM';
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={checked} onChange={onToggle} />
-        {channel.name} <span className="text-slate-400">{channel.type}</span>
+    <div
+      className={`space-y-2 rounded-lg border p-3 ${checked ? 'border-muted bg-raised' : 'border-line'}`}
+    >
+      <label className="flex cursor-pointer items-center gap-3 text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-accent"
+          checked={checked}
+          onChange={onToggle}
+        />
+        <ChannelIcon type={channel.type} className="size-4 text-muted" />
+        <span className="min-w-0 flex-1 truncate font-medium">{channel.name}</span>
+        <span className="text-xs text-muted">{CHANNEL_NAMES[channel.type]}</span>
       </label>
       {checked && (email || telegram) && (
         <input
-          className={`${controlClass} max-w-72`}
+          className={controlClass}
           name={`to-${channel.id}`}
           aria-label={`${channel.name} 받는 사람`}
           type={email ? 'email' : 'text'}

@@ -1,0 +1,25 @@
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { type UsageQuery, usageQuerySchema } from '@notifyhub/contracts';
+import { CurrentTenant } from '../auth/auth.decorators.js';
+import type { TenantContext } from '../auth/auth.types.js';
+import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { SECURITY } from '../swagger.js';
+import { AnalyticsService } from './analytics.service.js';
+
+@ApiTags('Analytics')
+@ApiBearerAuth(SECURITY.clerk)
+@Controller('v1/analytics')
+@UseGuards(ClerkAuthGuard)
+export class AnalyticsController {
+  constructor(private readonly analytics: AnalyticsService) {}
+
+  @ApiOperation({ summary: '프로젝트의 발송 통계 (24h, 7d, 30d)' })
+  @Get('usage')
+  usage(
+    @CurrentTenant() tenant: TenantContext,
+    @Query({ schema: usageQuerySchema }) query: UsageQuery,
+  ) {
+    return this.analytics.usage(tenant.organizationId, query);
+  }
+}

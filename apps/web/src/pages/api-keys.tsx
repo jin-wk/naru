@@ -1,6 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
-import { Badge, Button, Card, ErrorMessage, QueryState, TextField } from '../components/ui';
+import { useState } from 'react';
+import { PlusIcon } from '../components/icons';
+import { Quickstart } from '../components/quickstart';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorMessage,
+  PageHeader,
+  Panel,
+  QueryState,
+  Surface,
+  TextField,
+} from '../components/ui';
 import { useApi } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { queryKeys, useApiKeys } from '../lib/queries';
@@ -19,13 +32,17 @@ function ApiKeys({ projectId }: { projectId: string }) {
   const apiKeys = useApiKeys(projectId);
   const path = `/v1/projects/${projectId}/api-keys`;
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.apiKeys(projectId) });
+  const [issuing, setIssuing] = useState(false);
 
   const create = useMutation({
     mutationFn: (body: { name: string; expiresAt?: string }) =>
       api<ApiKey & { key: string }>(path, { method: 'POST', body }),
     // 원문 키는 이 화면을 벗어나면 다시 볼 수 없으므로 캐시에 남기지 않는다.
     gcTime: 0,
-    onSuccess: refresh,
+    onSuccess: async () => {
+      setIssuing(false);
+      await refresh();
+    },
   });
 
   const revoke = useMutation({
@@ -33,62 +50,62 @@ function ApiKeys({ projectId }: { projectId: string }) {
     onSuccess: refresh,
   });
 
+  const issueButton = (
+    <Button
+      onClick={() => {
+        create.reset();
+        setIssuing(true);
+      }}
+    >
+      <PlusIcon />키 발급
+    </Button>
+  );
+
   return (
     <>
-      <Card title="API Key 발급">
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const data = new FormData(form);
-            const expiresAt = String(data.get('expiresAt'));
+      <PageHeader
+        title="API Key"
+        description="서버에서 POST /v1/messages를 호출할 때 쓰는 인증 키입니다."
+        action={issueButton}
+      />
 
-            create.mutate(
-              {
-                name: String(data.get('name')),
-                expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
-              },
-              { onSuccess: () => form.reset() },
-            );
-          }}
+      {create.data && <IssuedKey value={create.data.key} onClose={() => create.reset()} />}
+      <ErrorMessage error={revoke.error} />
+
+      <Surface>
+        <QueryState
+          query={apiKeys}
+          empty={
+            <EmptyState
+              title="발급한 키가 없습니다"
+              description="키를 발급하면 내 서버에서 이 프로젝트로 메시지를 보낼 수 있습니다."
+              action={issueButton}
+            />
+          }
         >
-          <div className="flex-1">
-            <TextField label="이름" name="name" required maxLength={100} />
-          </div>
-          <TextField label="만료 (선택)" name="expiresAt" type="datetime-local" />
-          <Button type="submit" disabled={create.isPending}>
-            발급
-          </Button>
-        </form>
-        <ErrorMessage error={create.error} />
-        {create.data && <IssuedKey value={create.data.key} onClose={() => create.reset()} />}
-      </Card>
-
-      <Card title="API Key">
-        <ErrorMessage error={revoke.error} />
-        <QueryState query={apiKeys} empty="발급한 키가 없습니다.">
-          <table className="w-full text-left text-sm">
-            <thead className="text-slate-500">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="py-1">이름</th>
+                <th>이름</th>
                 <th>Prefix</th>
                 <th>상태</th>
                 <th>마지막 사용</th>
                 <th>만료</th>
-                <th />
+                <th>
+                  <span className="sr-only">작업</span>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {apiKeys.data?.data.map((apiKey) => (
                 <tr key={apiKey.id}>
-                  <td className="py-2">{apiKey.name}</td>
-                  <td className="font-mono">{apiKey.prefix}</td>
+                  <td className="font-semibold">{apiKey.name}</td>
+                  <td className="font-mono text-xs">{apiKey.prefix}</td>
                   <td>
                     <KeyStatus apiKey={apiKey} />
                   </td>
-                  <td>{formatDate(apiKey.lastUsedAt)}</td>
-                  <td>{formatDate(apiKey.expiresAt)}</td>
+                  <td className="whitespace-nowrap text-muted">{formatDate(apiKey.lastUsedAt)}</td>
+                  <td className="whitespace-nowrap text-muted">{formatDate(apiKey.expiresAt)}</td>
                   <td className="text-right">
                     {!apiKey.revokedAt && (
                       <Button
@@ -109,7 +126,34 @@ function ApiKeys({ projectId }: { projectId: string }) {
             </tbody>
           </table>
         </QueryState>
-      </Card>
+      </Surface>
+
+      <Quickstart projectId={projectId} />
+
+      {issuing && (
+        <Panel title="API Key 발급" onClose={() => setIssuing(false)}>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              const expiresAt = String(data.get('expiresAt'));
+
+              create.mutate({
+                name: String(data.get('name')),
+                expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+              });
+            }}
+          >
+            <TextField label="이름" name="name" required maxLength={100} />
+            <TextField label="만료 (선택)" name="expiresAt" type="datetime-local" />
+            <ErrorMessage error={create.error} />
+            <Button type="submit" disabled={create.isPending}>
+              키 발급
+            </Button>
+          </form>
+        </Panel>
+      )}
     </>
   );
 }
@@ -128,9 +172,11 @@ function KeyStatus({ apiKey }: { apiKey: ApiKey }) {
 
 function IssuedKey({ value, onClose }: { value: string; onClose: () => void }) {
   return (
-    <div className="mt-3 space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
-      <p>지금만 볼 수 있습니다. 안전한 곳에 복사해 두세요.</p>
-      <code className="block break-all rounded bg-white p-2">{value}</code>
+    <div className="space-y-3 rounded-xl border border-warn/30 bg-warn-soft p-4 text-sm">
+      <p className="font-semibold text-warn">
+        이 키는 지금만 볼 수 있습니다. 안전한 곳에 복사해 두세요.
+      </p>
+      <code className="block break-all rounded-md bg-surface p-3">{value}</code>
       <div className="flex gap-2">
         <Button onClick={() => void navigator.clipboard.writeText(value)}>복사</Button>
         <Button variant="secondary" onClick={onClose}>

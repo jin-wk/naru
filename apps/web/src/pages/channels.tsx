@@ -8,19 +8,23 @@ import {
   readChannelSettings,
   useCredentialMode,
 } from '../components/channel-fields';
+import { CHANNEL_NAMES, ChannelIcon, PlusIcon } from '../components/icons';
 import {
   Badge,
   Button,
-  Card,
   controlClass,
+  EmptyState,
   ErrorMessage,
   Field,
+  PageHeader,
+  Panel,
   QueryState,
+  Surface,
   TextField,
 } from '../components/ui';
 import { useApi } from '../lib/api';
-import { formatDate } from '../lib/format';
-import { queryKeys, useChannels } from '../lib/queries';
+import { formatRelative, successRate } from '../lib/format';
+import { queryKeys, useChannels, useUsage } from '../lib/queries';
 import type { Channel } from '../lib/types';
 
 const TYPES: ChannelType[] = ['SLACK', 'DISCORD', 'TELEGRAM', 'EMAIL'];
@@ -40,9 +44,18 @@ function useRefreshChannels(projectId: string) {
 function Channels({ projectId }: { projectId: string }) {
   const api = useApi();
   const channels = useChannels(projectId);
+  const usage = useUsage(projectId, '7d');
+  const health = new Map(usage.data?.channels.map((item) => [item.channelId, item]));
   const refresh = useRefreshChannels(projectId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = channels.data?.data.find((channel) => channel.id === editingId);
+  const [creating, setCreating] = useState(false);
+  const newButton = (
+    <Button onClick={() => setCreating(true)}>
+      <PlusIcon />
+      채널 추가
+    </Button>
+  );
 
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: Channel) =>
@@ -57,41 +70,75 @@ function Channels({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <CreateChannel projectId={projectId} />
+      <PageHeader
+        title="채널"
+        description="메시지를 내보낼 목적지입니다. 자격 증명은 암호화해 저장하고 다시 보여주지 않습니다."
+        action={newButton}
+      />
 
-      <Card title="채널">
-        <ErrorMessage error={toggle.error ?? remove.error} />
-        <QueryState query={channels} empty="아직 채널이 없습니다.">
-          <table className="w-full text-left text-sm">
-            <thead className="text-slate-500">
+      <ErrorMessage error={toggle.error ?? remove.error} />
+      <Surface>
+        <QueryState
+          query={channels}
+          empty={
+            <EmptyState
+              title="아직 채널이 없습니다"
+              description="Slack, Discord, Telegram, Email 중 하나를 연결하면 메시지를 보낼 수 있습니다."
+              action={newButton}
+            />
+          }
+        >
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="py-1">이름</th>
-                <th>타입</th>
+                <th>채널</th>
                 <th>상태</th>
                 <th>최대 시도</th>
-                <th>생성</th>
-                <th />
+                <th>7일 성공률</th>
+                <th>7일 내 마지막 발송</th>
+                <th>
+                  <span className="sr-only">작업</span>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {channels.data?.data.map((channel) => (
                 <tr key={channel.id}>
-                  <td className="py-2">
-                    {channel.name}
-                    <div className="font-mono text-xs text-slate-400">{channel.id}</div>
+                  <td>
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-raised text-ink">
+                        <ChannelIcon type={channel.type} />
+                      </span>
+                      <div>
+                        <p className="font-semibold">{channel.name}</p>
+                        <p className="text-xs text-muted">
+                          {CHANNEL_NAMES[channel.type]}{' '}
+                          <span className="ml-1 font-mono">{channel.id}</span>
+                        </p>
+                      </div>
+                    </div>
                   </td>
-                  <td>{channel.type}</td>
                   <td>
                     {channel.enabled ? <Badge tone="green">사용</Badge> : <Badge>중지</Badge>}
                   </td>
-                  <td>{channel.maxAttempts}</td>
-                  <td>{formatDate(channel.createdAt)}</td>
-                  <td className="space-x-1 whitespace-nowrap text-right">
-                    <Button variant="secondary" onClick={() => setEditingId(channel.id)}>
+                  <td className="tabular-nums">{channel.maxAttempts}회</td>
+                  <td className="tabular-nums">
+                    {successRate(health.get(channel.id) ?? { succeeded: 0, failed: 0 })}
+                    {Boolean(health.get(channel.id)?.failed) && (
+                      <span className="ml-2 text-xs text-bad">
+                        실패 {health.get(channel.id)?.failed}
+                      </span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap text-muted">
+                    {formatRelative(health.get(channel.id)?.lastAcceptedAt ?? null)}
+                  </td>
+                  <td className="whitespace-nowrap text-right">
+                    <Button variant="ghost" onClick={() => setEditingId(channel.id)}>
                       수정
                     </Button>
                     <Button
-                      variant="secondary"
+                      variant="ghost"
                       disabled={toggle.isPending}
                       onClick={() => toggle.mutate(channel)}
                     >
@@ -116,8 +163,9 @@ function Channels({ projectId }: { projectId: string }) {
             </tbody>
           </table>
         </QueryState>
-      </Card>
+      </Surface>
 
+      {creating && <CreateChannel projectId={projectId} onClose={() => setCreating(false)} />}
       {editing && (
         <EditChannel key={editing.id} channel={editing} onClose={() => setEditingId(null)} />
       )}
@@ -125,28 +173,27 @@ function Channels({ projectId }: { projectId: string }) {
   );
 }
 
-function CreateChannel({ projectId }: { projectId: string }) {
+// 패널을 닫으면 폼이 사라지므로 입력하던 자격 증명도 남지 않는다.
+function CreateChannel({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const api = useApi();
   const refresh = useRefreshChannels(projectId);
   const [type, setType] = useState<ChannelType>('SLACK');
   const [mode, setMode] = useCredentialMode();
-  // 성공하면 폼을 새로 만들어 입력한 자격 증명을 지운다.
-  const [formKey, setFormKey] = useState(0);
 
   const create = useMutation({
     mutationFn: (body: object) => api('/v1/channels', { method: 'POST', body }),
     gcTime: 0,
     onSuccess: async () => {
-      setFormKey((key) => key + 1);
       await refresh();
+      onClose();
     },
   });
 
   return (
-    <Card title="새 채널">
+    <Panel title="채널 추가" onClose={onClose}>
       <form
-        key={`${formKey}-${type}`}
-        className="grid gap-3 sm:grid-cols-2"
+        key={type}
+        className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
@@ -170,21 +217,21 @@ function CreateChannel({ projectId }: { projectId: string }) {
             }}
           >
             {TYPES.map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>
+                {CHANNEL_NAMES[value]}
+              </option>
             ))}
           </select>
         </Field>
         <TextField label="이름" name="name" required maxLength={100} />
         <CredentialFields type={type} mode={mode} onModeChange={setMode} />
         <ConfigFields type={type} mode={mode} />
-        <div className="sm:col-span-2">
-          <Button type="submit" disabled={create.isPending}>
-            추가
-          </Button>
-        </div>
+        <ErrorMessage error={create.error} />
+        <Button type="submit" disabled={create.isPending}>
+          채널 추가
+        </Button>
       </form>
-      <ErrorMessage error={create.error} />
-    </Card>
+    </Panel>
   );
 }
 
@@ -209,9 +256,9 @@ function EditChannel({ channel, onClose }: { channel: Channel; onClose: () => vo
   });
 
   return (
-    <Card title={`"${channel.name}" 수정`}>
+    <Panel title={`${channel.name} 수정`} onClose={onClose}>
       <form
-        className="grid gap-3 sm:grid-cols-2"
+        className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
@@ -236,7 +283,7 @@ function EditChannel({ channel, onClose }: { channel: Channel; onClose: () => vo
           defaultValue={channel.maxAttempts}
         />
         <ConfigFields type={channel.type} mode={shownMode} config={channel.config} />
-        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={replace}
@@ -245,7 +292,8 @@ function EditChannel({ channel, onClose }: { channel: Channel; onClose: () => vo
           자격 증명 교체 (저장된 값은 다시 볼 수 없습니다)
         </label>
         {replace && <CredentialFields type={channel.type} mode={mode} onModeChange={setMode} />}
-        <div className="flex gap-2 sm:col-span-2">
+        <ErrorMessage error={update.error} />
+        <div className="flex gap-2">
           <Button type="submit" disabled={update.isPending}>
             저장
           </Button>
@@ -254,7 +302,6 @@ function EditChannel({ channel, onClose }: { channel: Channel; onClose: () => vo
           </Button>
         </div>
       </form>
-      <ErrorMessage error={update.error} />
-    </Card>
+    </Panel>
   );
 }

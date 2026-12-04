@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { StatusBadge } from '../components/status';
-import { Button, Card, ErrorMessage } from '../components/ui';
+import { BackIcon, CHANNEL_NAMES, ChannelIcon } from '../components/icons';
+import { StatusBadge, statusStyle } from '../components/status';
+import { Button, ErrorMessage, Loading, PageHeader, Surface } from '../components/ui';
 import { useApi } from '../lib/api';
 import { channelLabel, formatDate, formatTime } from '../lib/format';
 import { messagesPath, queryKeys, useMessage } from '../lib/queries';
@@ -21,7 +22,11 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
   const retry = useMutation({
     mutationFn: () =>
       api<MessageDetail>(`${messagesPath(projectId)}/${messageId}/retry`, { method: 'POST' }),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.messages(projectId) }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.usage(projectId) });
+
+      return client.invalidateQueries({ queryKey: queryKeys.messages(projectId) });
+    },
   });
 
   if (message.error) {
@@ -29,7 +34,7 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
   }
 
   if (!message.data) {
-    return <p className="text-sm text-slate-500">불러오는 중...</p>;
+    return <Loading />;
   }
 
   const { data } = message;
@@ -37,73 +42,119 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
 
   return (
     <>
-      <Link to="/projects/$projectId/messages" params={{ projectId }} className="text-sm underline">
-        목록으로
+      <Link
+        to="/projects/$projectId/messages"
+        params={{ projectId }}
+        className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink"
+      >
+        <BackIcon />
+        메시지 목록
       </Link>
 
-      <Card>
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge status={data.status} />
-          <span className="font-mono text-xs text-slate-400">{data.id}</span>
-          <span className="text-sm text-slate-500">{formatDate(data.createdAt)}</span>
-          {hasFailure && (
-            <Button className="ml-auto" disabled={retry.isPending} onClick={() => retry.mutate()}>
+      <PageHeader
+        title="메시지 상세"
+        description={`${formatDate(data.createdAt)}에 접수했습니다.`}
+        action={
+          hasFailure && (
+            <Button disabled={retry.isPending} onClick={() => retry.mutate()}>
               실패한 발송 재시도
             </Button>
-          )}
-        </div>
-        <ErrorMessage error={retry.error} />
-        {data.subject && <h2 className="mt-3 font-semibold">{data.subject}</h2>}
-        <p className="mt-2 whitespace-pre-wrap break-words text-sm">{data.body}</p>
-        {data.metadata && (
-          <pre className="mt-2 overflow-x-auto rounded bg-slate-50 p-2 text-xs">
-            {JSON.stringify(data.metadata, null, 2)}
-          </pre>
-        )}
-      </Card>
+          )
+        }
+      />
+      <ErrorMessage error={retry.error} />
 
-      {data.deliveries.map((delivery) => (
-        <Card key={delivery.id}>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <StatusBadge status={delivery.status} />
-            <span className="font-semibold">{channelLabel(delivery.channel.name)}</span>
-            <span className="text-slate-400">{delivery.channel.type}</span>
-            {delivery.recipient && <span>{delivery.recipient}</span>}
-            <span className="ml-auto text-slate-500">시도 {delivery.attemptCount}회</span>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Surface className="space-y-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold">내용</h2>
+            <StatusBadge status={data.status} />
           </div>
-          {delivery.lastErrorCode && (
-            <p className="mt-1 text-sm text-red-700">{delivery.lastErrorCode}</p>
+          {data.subject && <p className="break-words text-lg font-semibold">{data.subject}</p>}
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{data.body}</p>
+          {data.metadata && (
+            <pre className="overflow-x-auto rounded-md bg-canvas p-3 text-xs">
+              {JSON.stringify(data.metadata, null, 2)}
+            </pre>
           )}
-          {delivery.status === 'RETRY_WAIT' && delivery.nextAttemptAt && (
-            <p className="mt-1 text-sm text-slate-500">
-              다음 시도 {formatTime(delivery.nextAttemptAt)}
-            </p>
-          )}
-          <ol className="mt-3 space-y-2 border-l-2 border-slate-200 pl-4">
-            {delivery.attempts.map((attempt) => (
-              <li key={attempt.attemptNumber} className="text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">#{attempt.attemptNumber}</span>
-                  <StatusBadge status={attempt.status} />
-                  <span className="text-slate-500">{formatTime(attempt.startedAt)}</span>
-                  {attempt.durationMs !== null && (
-                    <span className="text-slate-400">{attempt.durationMs}ms</span>
-                  )}
-                </div>
-                {attempt.errorCode && (
-                  <p className="break-words text-slate-600">
-                    {attempt.errorCode}
-                    {attempt.errorMessage && ` · ${attempt.errorMessage}`}
-                  </p>
-                )}
+          <dl className="border-t border-line pt-3 text-xs text-muted">
+            <dt className="sr-only">메시지 ID</dt>
+            <dd className="break-all font-mono">{data.id}</dd>
+          </dl>
+        </Surface>
+
+        <section aria-label="전달 경로">
+          <h2 className="mb-2 font-semibold">전달 경로</h2>
+          <ol className="route">
+            {data.deliveries.map((delivery) => (
+              <li key={delivery.id}>
+                <DeliveryLane delivery={delivery} />
               </li>
             ))}
           </ol>
-          {delivery.attempts.length === 0 && (
-            <p className="text-sm text-slate-500">아직 발송을 시도하지 않았습니다.</p>
-          )}
-        </Card>
-      ))}
+        </section>
+      </div>
     </>
+  );
+}
+
+function DeliveryLane({ delivery }: { delivery: MessageDetail['deliveries'][number] }) {
+  return (
+    <Surface className="p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <span
+          className={`grid size-9 place-items-center rounded-lg border ${statusStyle(delivery.status)}`}
+        >
+          <ChannelIcon type={delivery.channel.type} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{channelLabel(delivery.channel.name)}</p>
+          <p className="truncate text-xs text-muted">
+            {CHANNEL_NAMES[delivery.channel.type]} {delivery.recipient}
+          </p>
+        </div>
+        <div className="text-right">
+          <StatusBadge status={delivery.status} />
+          <p className="mt-1 text-xs text-muted">시도 {delivery.attemptCount}회</p>
+        </div>
+      </div>
+
+      {delivery.lastErrorCode && (
+        <p className="mt-3 break-all font-mono text-xs text-bad">{delivery.lastErrorCode}</p>
+      )}
+      {delivery.status === 'RETRY_WAIT' && delivery.nextAttemptAt && (
+        <p className="mt-2 text-sm text-warn">
+          다음 시도는 {formatTime(delivery.nextAttemptAt)}입니다.
+        </p>
+      )}
+
+      {delivery.attempts.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">아직 발송을 시도하지 않았습니다.</p>
+      ) : (
+        // 시도는 순서가 있는 이력이라 번호를 붙인다.
+        <ol className="mt-3 divide-y divide-line border-t border-line">
+          {delivery.attempts.map((attempt) => (
+            <li key={attempt.attemptNumber} className="py-2.5 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="w-7 font-semibold tabular-nums">#{attempt.attemptNumber}</span>
+                <StatusBadge status={attempt.status} />
+                <span className="ml-auto tabular-nums text-muted">
+                  {formatTime(attempt.startedAt)}
+                </span>
+                <span className="w-16 text-right tabular-nums text-muted">
+                  {attempt.durationMs === null ? '' : `${attempt.durationMs}ms`}
+                </span>
+              </div>
+              {attempt.errorCode && (
+                <div className="mt-1 space-y-0.5 break-words pl-9 text-xs text-muted">
+                  <p className="font-mono">{attempt.errorCode}</p>
+                  {attempt.errorMessage && <p>{attempt.errorMessage}</p>}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </Surface>
   );
 }

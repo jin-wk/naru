@@ -217,6 +217,7 @@ model Message {
 
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([projectId, status])
+  @@index([projectId, createdAt(sort: Desc)])
   @@map("message")
 }
 

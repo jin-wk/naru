@@ -1,3 +1,4 @@
+import type { Usage, UsageRange } from '@notifyhub/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useApi } from './api';
 import type {
@@ -26,6 +27,7 @@ export const queryKeys = {
   channels: (projectId: string) => ['channels', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
+  usage: (projectId: string) => ['usage', projectId] as const,
   message: (projectId: string, messageId: string) => ['messages', projectId, messageId] as const,
 };
 
@@ -64,15 +66,28 @@ export function useChannels(projectId: string) {
 
 export const messagesPath = (projectId: string) => `/v1/projects/${projectId}/messages`;
 
-export function useMessages(projectId: string) {
+export interface MessageFilters {
+  state?: 'succeeded' | 'failed' | 'in_progress';
+  channelId?: string;
+  q?: string;
+}
+
+export function useMessages(projectId: string, filters: MessageFilters = {}) {
   const api = useApi();
 
   return useInfiniteQuery({
-    queryKey: queryKeys.messages(projectId),
-    queryFn: ({ pageParam }) =>
-      api<Page<Message>>(
-        `${messagesPath(projectId)}?limit=20${pageParam ? `&cursor=${pageParam}` : ''}`,
-      ),
+    queryKey: [...queryKeys.messages(projectId), 'list', filters],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: '20' });
+
+      for (const [name, value] of Object.entries({ ...filters, cursor: pageParam })) {
+        if (value) {
+          params.set(name, value);
+        }
+      }
+
+      return api<Page<Message>>(`${messagesPath(projectId)}?${params}`);
+    },
     initialPageParam: '',
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchInterval: (query) => {
@@ -102,5 +117,23 @@ export function useTemplates(projectId: string) {
   return useQuery({
     queryKey: queryKeys.templates(projectId),
     queryFn: () => api<List<Template>>(`/v1/templates?projectId=${encodeURIComponent(projectId)}`),
+  });
+}
+
+export function useUsage(projectId: string, range: UsageRange) {
+  const api = useApi();
+
+  return useQuery({
+    queryKey: [...queryKeys.usage(projectId), range],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        projectId,
+        range,
+        utcOffsetMinutes: String(-new Date().getTimezoneOffset()),
+      });
+
+      return api<Usage>(`/v1/analytics/usage?${params}`);
+    },
+    refetchInterval: (query) => (query.state.data?.totals.inProgress ? POLL_MS * 2 : 30_000),
   });
 }

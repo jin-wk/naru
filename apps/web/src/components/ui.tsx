@@ -1,10 +1,19 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
+import {
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { ApiError } from '../lib/api';
+import { CloseIcon } from './icons';
 
 const BUTTON_STYLES = {
-  primary: 'bg-slate-900 text-white hover:bg-slate-700',
-  secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
-  danger: 'border border-red-300 bg-white text-red-700 hover:bg-red-50',
+  primary: 'bg-accent text-canvas hover:bg-accent-strong',
+  secondary: 'border border-line bg-surface text-ink hover:bg-raised',
+  danger: 'text-bad hover:bg-bad-soft',
+  ghost: 'text-muted hover:bg-raised hover:text-ink',
 };
 
 export function Button({
@@ -16,20 +25,24 @@ export function Button({
   return (
     <button
       type={type}
-      className={`rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${BUTTON_STYLES[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium disabled:opacity-50 ${BUTTON_STYLES[variant]} ${className}`}
       {...props}
     />
   );
 }
 
-export const controlClass =
-  'w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-slate-900 focus:outline-none';
+const inputClass =
+  'rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-accent';
+
+export const controlClass = `w-full ${inputClass}`;
+/** 내용 너비만 차지하는 입력. 필터 줄에서 쓴다. */
+export const compactControlClass = `w-auto ${inputClass}`;
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: 입력 요소는 children으로 감싼다
-    <label className="block space-y-1">
-      <span className="text-sm text-slate-600">{label}</span>
+    <label className="block space-y-1.5">
+      <span className="text-sm font-medium">{label}</span>
       {children}
     </label>
   );
@@ -46,21 +59,124 @@ export function TextField({
   );
 }
 
-export function Card({ title, children }: { title?: string; children: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4">
-      {title && <h2 className="mb-3 font-semibold">{title}</h2>}
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <p className="mt-1 text-sm text-muted">{description}</p>
+      </div>
+      {action}
+    </header>
+  );
+}
+
+/** 목록과 본문을 담는 면. 화면마다 하나를 기본으로 하고 겹쳐 쌓지 않는다. */
+export function Surface({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <section className={`overflow-x-auto rounded-xl border border-line bg-surface ${className}`}>
       {children}
     </section>
   );
 }
 
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
+      <p className="font-semibold">{title}</p>
+      {description && <p className="max-w-sm text-sm text-muted">{description}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+export const Loading = () => <p className="px-4 py-8 text-sm text-muted">불러오는 중...</p>;
+
+/**
+ * 오른쪽에서 열리는 패널. 네이티브 dialog라서 포커스 가두기와 Esc 닫기가 따라온다.
+ * 입력 중인 내용을 잃지 않도록 바깥을 눌러서는 닫지 않는다.
+ */
+export function Panel({
+  title,
+  open = true,
+  onClose,
+  children,
+}: {
+  title: string;
+  open?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  // 화면에서 사라지기 전에 닫아야 열기 전의 위치로 포커스가 돌아간다.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+
+    if (!open || !dialog) {
+      return;
+    }
+
+    dialog.showModal();
+    // 닫기 버튼 대신 패널 자체에서 시작한다. Tab을 누르면 첫 요소로 간다.
+    dialog.focus();
+
+    return () => dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      // 브라우저가 스스로 닫은 경우만 알린다. 위의 정리 후 다시 연 경우는 건너뛴다.
+      onClose={() => {
+        if (open && !ref.current?.open) {
+          onClose();
+        }
+      }}
+      className="my-0 mr-0 ml-auto h-dvh max-h-dvh w-full max-w-lg flex-col bg-surface text-ink shadow-2xl outline-none border-l border-line backdrop:bg-black/70 open:flex"
+    >
+      <div className="flex items-center justify-between border-b border-line px-6 py-4">
+        <h2 id={titleId} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <Button variant="ghost" aria-label="닫기" onClick={onClose}>
+          <CloseIcon />
+        </Button>
+      </div>
+      <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">{children}</div>
+    </dialog>
+  );
+}
+
 const BADGE_STYLES = {
-  green: 'bg-emerald-100 text-emerald-800',
-  gray: 'bg-slate-100 text-slate-600',
-  red: 'bg-red-100 text-red-800',
-  amber: 'bg-amber-100 text-amber-800',
-  blue: 'bg-sky-100 text-sky-800',
+  green: 'bg-ok-soft text-ok',
+  gray: 'bg-raised text-muted',
+  red: 'bg-bad-soft text-bad',
+  amber: 'bg-warn-soft text-warn',
+  blue: 'bg-info-soft text-info',
 };
 
 export function Badge({
@@ -71,9 +187,42 @@ export function Badge({
   children: ReactNode;
 }) {
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE_STYLES[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${BADGE_STYLES[tone]}`}
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {children}
     </span>
+  );
+}
+
+/** 몇 개 중 하나를 고르는 버튼 묶음 */
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <fieldset className="inline-flex rounded-md border border-line bg-surface p-0.5">
+      <legend className="sr-only">{label}</legend>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+          className={`whitespace-nowrap rounded px-3 py-1.5 text-sm font-medium ${option.value === value ? 'bg-raised text-ink' : 'text-muted hover:text-ink'}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </fieldset>
   );
 }
 
@@ -88,7 +237,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
       : [];
 
   return (
-    <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+    <div role="alert" className="rounded-md bg-bad-soft px-3 py-2 text-sm text-bad">
       <p>{error instanceof Error ? error.message : String(error)}</p>
       {details.map((detail) => (
         <p key={`${detail.path?.join('.')}-${detail.message}`}>
@@ -106,19 +255,23 @@ export function QueryState({
   children,
 }: {
   query: { isPending: boolean; error: unknown; data?: { data: unknown[] } };
-  empty: string;
+  empty: ReactNode;
   children: ReactNode;
 }) {
   if (query.error) {
-    return <ErrorMessage error={query.error} />;
+    return (
+      <div className="p-4">
+        <ErrorMessage error={query.error} />
+      </div>
+    );
   }
 
   if (query.isPending) {
-    return <p className="text-sm text-slate-500">불러오는 중...</p>;
+    return <Loading />;
   }
 
   if (query.data?.data.length === 0) {
-    return <p className="text-sm text-slate-500">{empty}</p>;
+    return empty;
   }
 
   return children;

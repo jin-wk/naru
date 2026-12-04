@@ -145,5 +145,9 @@ export const idempotencyKeySchema = z
 export const listMessagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().min(1).optional(),
+  state: z.enum(['succeeded', 'failed', 'in_progress']).optional(),
+  channelId: z.string().min(1).optional(),
+  /** 메시지 ID, 제목, 본문, 받는 사람에서 찾는다 */
+  q: z.string().trim().min(1).max(200).optional(),
 });
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;

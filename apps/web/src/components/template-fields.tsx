@@ -68,8 +68,8 @@ export function TemplatePreview({
   }
 
   return (
-    <div className="rounded-md bg-slate-50 p-3 text-sm">
-      <p className="text-xs text-slate-500">미리보기</p>
+    <div className="space-y-1 rounded-lg border border-dashed border-line bg-canvas p-4 text-sm">
+      <p className="text-xs text-muted">미리보기</p>
       {rendered.subject && <p className="font-semibold">{rendered.subject}</p>}
       <p className="whitespace-pre-wrap break-words">{rendered.body}</p>
     </div>
