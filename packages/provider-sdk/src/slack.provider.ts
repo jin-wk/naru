@@ -91,6 +91,7 @@ export class SlackProvider implements MessageProvider {
       retryable: error === 'ratelimited' || error === 'service_unavailable',
       code: `SLACK_${error.toUpperCase()}`,
       message: `Slack API error: ${error}`,
+      rateLimited: error === 'ratelimited',
       raw: outcome.body,
     };
   }

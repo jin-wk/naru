@@ -27,7 +27,6 @@ assert.match(new URL(VALKEY_URL).pathname, /^\/[1-9]\d*$/, 'E2E_VALKEY_URL must 
 
 const SINK = 'http://localhost:4020';
 const API = 'http://localhost:3040';
-const WORKER = 'http://localhost:3041';
 const USER = 'e2e-reliability';
 const root = resolve(import.meta.dirname, '../../..');
 const logDir = mkdtempSync(join(tmpdir(), 'notifyhub-e2e-'));
@@ -52,6 +51,11 @@ const workerEnv = {
   RECONCILE_INTERVAL_MS: '500',
   SENDING_STALE_MS: '4000',
   QUEUED_STALE_MS: '3000',
+  CIRCUIT_FAILURE_THRESHOLD: '5',
+  CIRCUIT_OPEN_MS: '1000',
+  CIRCUIT_MAX_DEFER_MS: '2000',
+  RATE_LIMIT_SLACK_PER_SEC: '100',
+  RATE_LIMIT_DISCORD_PER_SEC: '2',
 };
 
 function start(name, cwd, script, env) {
@@ -94,9 +98,10 @@ async function until(label, probe, timeoutMs = 30_000) {
 
 const up = (url) => until(url, async () => (await fetch(url)).ok);
 
-async function startWorker() {
-  const worker = start('worker', 'apps/worker', 'dist/main.js', workerEnv);
-  await up(WORKER);
+async function startWorker(overrides = {}, port = '3041') {
+  const env = { ...workerEnv, ...overrides, WORKER_HEALTH_PORT: port };
+  const worker = start('worker', 'apps/worker', 'dist/main.js', env);
+  await up(`http://localhost:${port}`);
 
   return worker;
 }
@@ -134,14 +139,14 @@ let project;
 let apiKey;
 let sequence = 0;
 
-/** sink 경로로 향하는 Slack 채널을 만들고 메시지를 하나 보낸다. */
-async function createChannel(mode) {
+/** sink 경로로 향하는 웹훅 채널을 만든다. */
+async function createChannel(mode, type = 'SLACK') {
   sequence += 1;
-  const path = `/slack/${mode}/${sequence}`;
+  const path = `/${type.toLowerCase()}/${mode}/${sequence}`;
   const channel = await call('/v1/channels', {
     body: {
       projectId: project.id,
-      type: 'SLACK',
+      type,
       name: `channel-${sequence}`,
       credentials: { webhookUrl: SINK + path },
     },
@@ -150,15 +155,16 @@ async function createChannel(mode) {
   return { path, channelId: channel.id };
 }
 
-async function send(mode) {
-  const { path, channelId } = await createChannel(mode);
+async function sendTo({ path, channelId }, text = path) {
   const message = await call('/v1/messages', {
     token: apiKey,
-    body: { text: mode, targets: [{ channelId }] },
+    body: { text, targets: [{ channelId }] },
   });
 
   return { path, id: message.id, deliveryId: message.deliveries[0].id };
 }
+
+const send = async (mode) => sendTo(await createChannel(mode), mode);
 
 const read = (id) => call(`/v1/messages/${id}`, { token: apiKey });
 
@@ -326,6 +332,10 @@ async function scenarios() {
   await idempotencyScenarios();
   await manualRetryScenarios();
 
+  await stop(worker);
+  worker = await circuitScenarios();
+  await rateLimitScenario();
+
   const unfinished = await prisma.delivery.count({
     where: { status: { notIn: ['SENT', 'FAILED'] } },
   });
@@ -485,6 +495,91 @@ async function manualRetryScenarios() {
   assert.equal((await sinkRequests(good.path)).length, 1);
   assert.equal((await sinkRequests(bad.path)).length, 2);
   check('partial retry', 'only the failed delivery was resent');
+}
+
+/** 차단 시간을 길게 잡은 Worker로 바꿔, 열린 동안의 동작을 관찰한다. */
+async function circuitScenarios() {
+  const openMs = 4000;
+  const worker = await startWorker({
+    CIRCUIT_FAILURE_THRESHOLD: '3',
+    CIRCUIT_OPEN_MS: String(openMs),
+    CIRCUIT_MAX_DEFER_MS: '8000',
+  });
+  const times = async (path) => (await sinkRequests(path)).map((entry) => Date.parse(entry.at));
+
+  // 3번 실패 -> 차단 -> 차단 중에는 같은 채널로 요청이 나가지 않고, 다른 채널은 정상 발송된다
+  const broken = await createChannel('flaky/3');
+  const first = await sendTo(broken);
+  await until('three failures', async () => (await sinkRequests(broken.path)).length === 3);
+  const second = await sendTo(broken);
+  const healthy = await send('ok');
+  assert.equal((await settled(healthy.id)).status, 'COMPLETED');
+
+  const job = await until('the blocked job to be delayed', async () => {
+    const found = await slackQueue.getJob(buildDeliveryJobId(second.deliveryId, 0, 0));
+
+    return (await found?.getState()) === 'delayed' && found;
+  });
+  assert.ok(job.data.deferrals >= 1);
+  await sleep(2000);
+  assert.equal((await sinkRequests(broken.path)).length, 3);
+  const blocked = await prisma.delivery.findUniqueOrThrow({
+    where: { id: second.deliveryId },
+    include: { attempts: true },
+  });
+  assert.deepEqual(
+    [blocked.status, blocked.attemptCount, blocked.attempts.length],
+    ['QUEUED', 0, 0],
+  );
+  assert.equal((await read(first.id)).deliveries[0].attempts.length, 3);
+  assert.equal(await prisma.outboxEvent.count({ where: { aggregateId: second.deliveryId } }), 1);
+  check('circuit open', 'no requests, no attempts used, not republished; other channel sent');
+
+  assert.equal((await settled(first.id)).status, 'COMPLETED');
+  assert.equal((await settled(second.id)).status, 'COMPLETED');
+  const sent = await times(broken.path);
+  assert.equal(sent.length, 5);
+  assert.ok(sent[3] - sent[2] >= openMs - 100, `probed after ${sent[3] - sent[2]}ms`);
+  assert.equal(
+    (await read(first.id)).deliveries[0].attempts.length +
+      (await read(second.id)).deliveries[0].attempts.length,
+    5,
+  );
+  check('circuit half-open', `probe after ${sent[3] - sent[2]}ms, then both COMPLETED`);
+
+  // 시험 발송이 실패하면 다시 차단한다
+  const dead = await send('500');
+  const message = await settled(dead.id, 40_000);
+  const attempts = await times(dead.path);
+  assert.equal(message.status, 'FAILED');
+  assert.equal(attempts.length, 5);
+  const gaps = [attempts[3] - attempts[2], attempts[4] - attempts[3]];
+  assert.ok(
+    gaps.every((gap) => gap >= openMs - 100),
+    `gaps ${gaps}`,
+  );
+  check('circuit reopen', `failed probes spaced ${gaps.join('ms, ')}ms; FAILED after 5 sends`);
+
+  return worker;
+}
+
+/** Discord 큐 한도 2/s. Worker 두 대여도 합산해서 지켜야 한다. */
+async function rateLimitScenario() {
+  const second = await startWorker({}, '3042');
+  const channel = await createChannel('ok', 'DISCORD');
+  const messages = await Promise.all(Array.from({ length: 8 }, () => sendTo(channel)));
+
+  for (const message of messages) {
+    assert.equal((await settled(message.id)).status, 'COMPLETED');
+  }
+
+  const sent = (await sinkRequests(channel.path)).map((entry) => Date.parse(entry.at)).sort();
+  const span = sent.at(-1) - sent[0];
+  assert.equal(sent.length, 8);
+  assert.ok(span >= 2900, `8 sends within ${span}ms`);
+  check('rate limit', `8 sends took ${span}ms at 2/s with two workers`);
+
+  await stop(second);
 }
 
 async function organizationId() {

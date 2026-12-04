@@ -25,6 +25,8 @@ export const OUTBOX_EVENT_TYPES = {
 export interface SendDeliveryJob {
   deliveryId: string;
   organizationId: string;
+  /** Circuit Breaker 때문에 미뤄진 횟수 */
+  deferrals?: number;
 }
 
 // Prisma Json 컬럼에 저장하므로 interface가 아닌 type 별칭을 사용한다.

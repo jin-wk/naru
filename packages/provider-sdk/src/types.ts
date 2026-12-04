@@ -18,6 +18,8 @@ export type SendMessageResult =
       code: string;
       message: string;
       retryAfterMs?: number;
+      /** Provider가 발송 한도 초과로 거절함. 상대 장애와 구분한다 */
+      rateLimited?: boolean;
       raw?: unknown;
     };
 

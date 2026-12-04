@@ -3,7 +3,7 @@
 Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Gateway SaaS**입니다.
 개발자는 REST API로 메시지를 보내고, 비즈니스 사용자는 웹 대시보드에서 채널·템플릿·발송 내역을 관리합니다.
 
-> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability) 착수 전.
+> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability)는 Webhook만 남았습니다.
 > 이 README는 구현된 것과 설계만 된 것을 구분해서 적습니다. 아래 표기를 참고하세요.
 > ✅ 구현·검증됨 · 📐 설계 완료, 구현 예정
 
@@ -15,11 +15,11 @@ Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Ga
 | 문제 | 설계 |
 |---|---|
 | DB에는 저장됐는데 큐 등록 전에 서버가 죽는다 | **Transactional Outbox**: 메시지 저장과 같은 트랜잭션에 이벤트를 기록하고, Worker의 Dispatcher가 큐에 등록 ✅ |
-| Valkey(큐)가 비워지거나 Worker가 죽는다 | PostgreSQL을 진실 원천으로 두고 **Reconciler**가 DB와 큐 상태를 주기적으로 대조·복구 📐 |
-| 클라이언트가 요청을 재시도한다 | `Idempotency-Key` + 요청 해시 비교, 같은 키에 다른 요청이면 409 📐 |
-| Provider가 일시 장애/429를 반환한다 | 지수 백오프 + jitter 재시도, Provider별 Rate Limit·Timeout·Circuit Breaker 📐 |
+| Valkey(큐)가 비워지거나 Worker가 죽는다 | PostgreSQL을 진실 원천으로 두고 **Reconciler**가 DB와 큐 상태를 주기적으로 대조·복구 ✅ |
+| 클라이언트가 요청을 재시도한다 | `Idempotency-Key` + 요청 해시 비교, 같은 키에 다른 요청이면 409 ✅ |
+| Provider가 일시 장애/429를 반환한다 | 지수 백오프 + jitter 재시도, Provider 큐별 Rate Limit·Timeout·채널별 Circuit Breaker ✅ |
 | 여러 Worker가 같은 작업을 잡는다 | 조건부 UPDATE(`→ SENDING`)로 상태 전이를 원자화 ✅ |
-| Exactly-once는 불가능하다 | at-least-once를 전제로, Provider idempotency key(`deliveryId`)를 지원하는 곳은 전달해 중복 최소화 📐 |
+| Exactly-once는 불가능하다 | at-least-once를 전제로, Provider idempotency key(`deliveryId`)를 지원하는 곳은 전달해 중복 최소화 ✅ |
 
 ## 아키텍처
 
@@ -50,11 +50,11 @@ flowchart LR
 6. Worker가 Provider Adapter로 발송, 시도마다 DeliveryAttempt 기록
 7. 결과에 따라 상태 전이, 필요 시 고객 Webhook 전달
 
-### Delivery 상태 전이 (재시도 구간은 📐)
+### Delivery 상태 전이 ✅
 ```
 PENDING → QUEUED → SENDING → SENT → (DELIVERED)
                       │  └─ 일시 실패 → RETRY_WAIT → QUEUED
-                      └──── 영구 실패/재시도 소진 → FAILED ──(수동 재시도)→ QUEUED
+                      └──── 영구 실패/재시도 소진 → FAILED ──(수동 재시도)→ PENDING
           (발송 전) 취소 → CANCELED
 ```
 Message 상태는 Delivery들로부터 파생합니다(COMPLETED / PARTIALLY_FAILED 등). 발송 이력은 덮어쓰지 않고 DeliveryAttempt에 append-only로 쌓습니다.
@@ -163,7 +163,7 @@ packages/
 | Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels` |
 | API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry` |
 
-Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker는 아직 없습니다.
+Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker도 Phase 2에는 없었습니다.
 
 ### 검증 방법과 결과
 
@@ -182,14 +182,14 @@ Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 �
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
 
-단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시. 총 22건.
+단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이. 총 30건.
 
 **아직 검증하지 못한 것**
 - 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
 - Clerk 보호 엔드포인트(`/v1/projects` 등)의 실제 Clerk 토큰 경로. Clerk 가드는 Phase 1에서 로그인과 `/v1/me`로 확인했고, 이번 E2E에서는 가짜 가드를 썼습니다.
-- Worker 다중 인스턴스 동시 실행. Valkey 유실과 Worker 강제 종료는 아래 Phase 3의 장애 주입 검증에서 다룹니다.
+- Worker 다중 인스턴스 동시 실행은 Rate Limit 합산만 확인했습니다. Valkey 유실과 Worker 강제 종료는 아래 Phase 3의 장애 주입 검증에서 다룹니다.
 
-## 현재 구현된 것 (Phase 3 진행 중: 재시도·복구·Idempotency)
+## 현재 구현된 것 (Phase 3 진행 중: 재시도·복구·Idempotency·발송 제어)
 
 | 영역 | 내용 |
 |---|---|
@@ -198,6 +198,16 @@ Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 �
 | 경합 방지 | 결과 기록과 복구는 모두 조건부 UPDATE. 회수된 시도의 늦은 결과는 덮어쓰지 않음 |
 | Idempotency | `POST /v1/messages`의 `Idempotency-Key` 헤더(선택). 키·응답을 메시지와 같은 트랜잭션에 저장해 24시간 동안 처음 응답을 재반환. 다른 본문에 재사용하면 409 `IDEMPOTENCY_KEY_REUSED`. 성공한 요청만 기억하므로 4xx·5xx 뒤에는 같은 키로 다시 시도 가능 |
 | 수동 재시도 | `POST /v1/messages/:id/retry`. 최종 실패한 Delivery만 다시 발송(삭제·비활성 채널 제외), 시도 번호는 이어지고 재시도 예산은 새로 부여. 대상이 없으면 409 |
+| Rate Limit | Provider 큐별 초당 발송 한도(BullMQ limiter). 기본 Email 2, Slack 10, Discord 10, Telegram 25이며 환경 변수로 변경. 모든 Worker가 합산해서 지킴 |
+| Circuit Breaker | **채널별**. 재시도 가능한 실패가 5회 연속이면 30초 차단한 뒤 1건만 시험 발송. 4xx 영구 실패와 429는 장애로 세지 않음. 차단된 작업은 발송 시도를 쓰지 않고 BullMQ에서 지연(반복해서 막히면 간격을 두 배씩, 최대 5분) |
+
+발송 제어의 한계:
+
+- Rate Limit은 플랫폼 전체의 Provider 큐 단위입니다. 채널·수신자별 한도(예: Slack 웹훅 채널당 초당 1건)는 429의 `Retry-After`에 맡깁니다.
+- Circuit Breaker 상태는 Worker 프로세스 메모리에 있어 Worker끼리 공유하지 않고, 재시작하면 초기화됩니다. 단위를 Provider가 아닌 채널로 둔 것은 한 고객의 고장 난 웹훅이 다른 고객의 발송을 막지 않게 하기 위해서입니다.
+- 지연된 작업도 다시 꺼낼 때 큐의 발송 한도를 소비합니다. 죽은 채널에 작업이 많이 쌓이면 같은 Provider의 다른 발송이 느려질 수 있습니다.
+- 죽은 채널의 Delivery는 시험 발송 때만 시도 횟수를 쓰므로, 쌓인 작업이 많을수록 `FAILED`가 되기까지 오래 걸립니다.
+- 차단 중인 Delivery는 API에서 `QUEUED`(또는 `RETRY_WAIT`)로 보입니다.
 
 발송은 at-least-once입니다. Worker가 Provider에 전달한 직후 결과를 저장하기 전에 죽으면 재시도가 중복 발송이 될 수 있습니다. Email(Resend)은 `Idempotency-Key`로 막지만 Slack, Discord, Telegram은 막을 수 없습니다.
 
@@ -220,8 +230,11 @@ Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 �
 | 5회 실패 후 수동 재시도 | 6번째 시도에 성공, 이전 이력 불변 |
 | 수동 재시도 동시 2건 | 한 건만 적용(202, 409), 추가 5회 |
 | 부분 실패 메시지 재시도 | 실패한 Delivery만 재발송 |
+| 3회 연속 실패(차단 임계값을 3으로 설정) | 차단 중 해당 채널 요청 0건, 시도 횟수 불변, 다른 채널은 정상 발송 |
+| 차단 시간 경과 | 시험 발송 성공 시 쌓인 작업까지 `COMPLETED` / 실패 시 다시 차단 |
+| Worker 2대, Discord 한도 초당 2건에 8건 | 발송에 약 3초(합산 한도 준수) |
 
-Phase 3의 남은 작업: Provider Rate Limit, Circuit Breaker, Webhook.
+Phase 3의 남은 작업: Webhook.
 
 ## 로드맵
 
@@ -229,11 +242,11 @@ Phase 3의 남은 작업: Provider Rate Limit, Circuit Breaker, Webhook.
 |---|---|---|
 | 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
-| 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도(완료), Rate Limit, Circuit Breaker, Webhook | 🚧 |
+| 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker(완료), Webhook | 🚧 |
 | 4. Dashboard | 조직·채널·템플릿 관리, 발송 이력·타임라인, 사용량 통계 | 📐 |
 | 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
 
-Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 증명할 계획입니다.
+Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
 
 ## 로컬 실행
 

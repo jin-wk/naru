@@ -79,6 +79,7 @@ export function httpFailure(
     retryable,
     code: `${provider}_HTTP_${status}`,
     message: `${provider} responded with HTTP ${status}`,
+    rateLimited: status === 429,
     retryAfterMs:
       status === 429 && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
         ? retryAfterSeconds * 1000

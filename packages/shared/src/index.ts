@@ -1,3 +1,4 @@
+export * from './circuit-breaker.js';
 export * from './crypto.js';
 export * from './env.js';
 export * from './request-hash.js';

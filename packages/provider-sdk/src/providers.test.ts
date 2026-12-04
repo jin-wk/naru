@@ -123,6 +123,10 @@ test('http classification: 401/400 permanent, 500 retryable, 429 retryable with 
       ['RESEND_HTTP_429', true, 3000],
     ],
   );
+  assert.deepEqual(
+    [serverError, limited].map((r) => !r.ok && r.rateLimited),
+    [false, true],
+  );
 });
 
 test('telegram: uses recipient as chat_id and returns message_id', async () => {
@@ -171,6 +175,7 @@ test('slack bot: HTTP 200 with ok=false is classified by the error field', async
       ['SLACK_RATELIMITED', true],
     ],
   );
+  assert.equal(!retryable.ok && retryable.rateLimited, true);
 });
 
 test('discord bot: authenticates with the Bot scheme and posts to the channel', async () => {

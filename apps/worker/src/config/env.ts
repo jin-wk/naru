@@ -21,6 +21,15 @@ export const workerEnvSchema = z.object({
   // 재시도: base * 2^(n-1), 최대 max. 총 시도 횟수는 채널의 maxAttempts
   RETRY_BASE_MS: positiveInt(5_000),
   RETRY_MAX_MS: positiveInt(15 * 60_000),
+  // Provider 큐별 초당 발송 한도. 같은 Valkey를 쓰는 모든 Worker가 공유한다.
+  RATE_LIMIT_EMAIL_PER_SEC: positiveInt(2),
+  RATE_LIMIT_SLACK_PER_SEC: positiveInt(10),
+  RATE_LIMIT_DISCORD_PER_SEC: positiveInt(10),
+  RATE_LIMIT_TELEGRAM_PER_SEC: positiveInt(25),
+  // 채널별 Circuit Breaker. 연속 실패 횟수, 차단 시간, 차단된 작업을 미루는 최대 간격
+  CIRCUIT_FAILURE_THRESHOLD: positiveInt(5),
+  CIRCUIT_OPEN_MS: positiveInt(30_000),
+  CIRCUIT_MAX_DEFER_MS: positiveInt(5 * 60_000),
   // Reconciler. SENDING_STALE_MS는 SEND_TIMEOUT_MS보다 커야 한다.
   RECONCILE_INTERVAL_MS: positiveInt(15_000),
   SENDING_STALE_MS: positiveInt(60_000),

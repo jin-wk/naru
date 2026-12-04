@@ -8,13 +8,21 @@ import {
   refreshMessageStatus,
 } from '@notifyhub/database';
 import type { SendMessageResult } from '@notifyhub/provider-sdk';
-import { decryptJson } from '@notifyhub/shared';
-import type { Job } from 'bullmq';
+import {
+  CircuitBreaker,
+  type CircuitOutcome,
+  type CircuitPermit,
+  computeDeferDelayMs,
+  decryptJson,
+} from '@notifyhub/shared';
+import { DelayedError, type Job } from 'bullmq';
 import type { WorkerEnv } from '../config/env.js';
 import { ProviderRegistry } from '../provider/provider.registry.js';
 import { applyFailure } from './delivery-schedule.js';
 
 type ClaimedDelivery = Prisma.DeliveryGetPayload<{ include: { channel: true; message: true } }>;
+
+type Report = Extract<CircuitPermit, { allowed: true }>['report'];
 
 const MAX_ERROR_MESSAGE_LENGTH = 500;
 
@@ -25,23 +33,54 @@ export class DeliveryProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly providers: ProviderRegistry,
+    private readonly circuits: CircuitBreaker,
     private readonly config: ConfigService<WorkerEnv, true>,
   ) {}
 
-  async process(job: Job<SendDeliveryJob>): Promise<void> {
-    const { deliveryId, organizationId } = job.data;
+  async process(job: Job<SendDeliveryJob>, token?: string): Promise<void> {
+    const channelId = await this.findClaimableChannel(job.data);
 
+    if (!channelId) {
+      this.skip(job.data.deliveryId);
+
+      return;
+    }
+
+    // 차단 여부는 선점 전에 확인한다. 보내지 않은 작업이 시도 횟수와 이력을 쓰면 안 된다.
+    const permit = this.circuits.tryAcquire(channelId);
+
+    if (!permit.allowed) {
+      return this.defer(job, token, permit.retryAfterMs);
+    }
+
+    try {
+      await this.attempt(job.data, permit.report);
+    } finally {
+      // 발송까지 가지 못했어도 시험 발송 자리는 반납한다. 이미 보고했다면 무시된다.
+      permit.report('neutral');
+    }
+  }
+
+  private async attempt(
+    { deliveryId, organizationId }: SendDeliveryJob,
+    report: Report,
+  ): Promise<void> {
     const delivery = await this.claim(deliveryId, organizationId);
 
     if (!delivery) {
-      // 이미 다른 Worker가 처리했거나 종료된 Delivery다. 중복 작업은 조용히 건너뛴다.
-      this.logger.warn(`Delivery ${deliveryId} is not claimable; skipping`);
+      this.skip(deliveryId);
 
       return;
     }
 
     const startedAt = Date.now();
     const result = await this.send(delivery);
+    const transition = report(toCircuitOutcome(result));
+
+    if (transition) {
+      this.logger.warn(`Circuit ${transition} for channel ${delivery.channelId}`);
+    }
+
     const status = await this.complete(delivery, result, Date.now() - startedAt);
 
     if (!status) {
@@ -59,6 +98,48 @@ export class DeliveryProcessor {
     );
   }
 
+  /** 이미 다른 Worker가 처리했거나 종료된 Delivery다. 중복 작업은 조용히 건너뛴다. */
+  private skip(deliveryId: string): void {
+    this.logger.warn(`Delivery ${deliveryId} is not claimable; skipping`);
+  }
+
+  private async findClaimableChannel({
+    deliveryId,
+    organizationId,
+  }: SendDeliveryJob): Promise<string | null> {
+    const delivery = await this.prisma.delivery.findFirst({
+      where: claimable(deliveryId, organizationId),
+      select: { channelId: true },
+    });
+
+    return delivery?.channelId ?? null;
+  }
+
+  /**
+   * 차단된 채널의 작업은 DB를 바꾸지 않고 BullMQ 작업 자체를 지연시킨다.
+   * 새 작업을 등록하면 시도 횟수가 같아 jobId가 겹치고, BullMQ가 무시한다.
+   */
+  private async defer(
+    job: Job<SendDeliveryJob>,
+    token: string | undefined,
+    retryAfterMs: number,
+  ): Promise<never> {
+    const deferrals = job.data.deferrals ?? 0;
+    const delayMs = computeDeferDelayMs({
+      deferrals,
+      retryAfterMs,
+      openMs: this.config.get('CIRCUIT_OPEN_MS', { infer: true }),
+      maxMs: this.config.get('CIRCUIT_MAX_DEFER_MS', { infer: true }),
+    });
+
+    await job.updateData({ ...job.data, deferrals: deferrals + 1 });
+    await job.moveToDelayed(Date.now() + delayMs, token);
+
+    this.logger.debug(`Delivery ${job.data.deliveryId} deferred ${delayMs}ms (circuit open)`);
+
+    throw new DelayedError();
+  }
+
   /**
    * 조건부 UPDATE로 발송 권한을 선점한다. 영향 행이 0이면 다른 Worker가 처리 중이거나 이미 끝난 것이다.
    * PENDING도 허용하는 이유: Dispatcher가 QUEUED로 바꾸기 전에 Worker가 먼저 작업을 받을 수 있다.
@@ -66,13 +147,7 @@ export class DeliveryProcessor {
   private claim(deliveryId: string, organizationId: string): Promise<ClaimedDelivery | null> {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.delivery.updateMany({
-        where: {
-          id: deliveryId,
-          organizationId,
-          status: { in: ['PENDING', 'QUEUED', 'RETRY_WAIT'] },
-          // 재시도 대기 시간이 지나기 전에는 남아 있던 작업이 와도 발송하지 않는다.
-          OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }],
-        },
+        where: claimable(deliveryId, organizationId),
         data: {
           status: 'SENDING',
           lockedAt: new Date(),
@@ -192,6 +267,29 @@ export class DeliveryProcessor {
 
     return count === 1 ? 'SENT' : null;
   }
+}
+
+function claimable(deliveryId: string, organizationId: string): Prisma.DeliveryWhereInput {
+  return {
+    id: deliveryId,
+    organizationId,
+    status: { in: ['PENDING', 'QUEUED', 'RETRY_WAIT'] },
+    // 재시도 대기 시간이 지나기 전에는 남아 있던 작업이 와도 발송하지 않는다.
+    OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }],
+  };
+}
+
+/** 영구 실패(4xx 등)는 상대가 응답한 것이므로 장애로 세지 않는다. 429는 Retry-After로 따로 처리한다. */
+function toCircuitOutcome(result: SendMessageResult): CircuitOutcome {
+  if (result.ok) {
+    return 'success';
+  }
+
+  if (result.rateLimited) {
+    return 'neutral';
+  }
+
+  return result.retryable ? 'failure' : 'success';
 }
 
 function toAttemptStatus(result: SendMessageResult): AttemptStatus {
