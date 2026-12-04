@@ -1,5 +1,5 @@
 // 로컬 HTTP sink: Provider 웹훅 대신 요청을 받아 기록하고, 경로별로 성공/실패를 흉내 낸다.
-// 사용: node e2e/sink.mjs   (PORT 환경 변수, 기본 4010)
+// 사용(tests/ 에서): node e2e/sink.mjs   (PORT 환경 변수, 기본 4010)
 //   POST /<provider>/ok     200
 //   POST /<provider>/400    400 (영구 실패)
 //   POST /<provider>/500    500 (재시도 가능 실패)

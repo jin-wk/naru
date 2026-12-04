@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { computeRetryDelayMs } from './retry.js';
+import { computeRetryDelayMs } from '@notifyhub/shared';
 
 const base = { baseMs: 5_000, maxMs: 900_000, random: () => 1 };
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canTransition, deriveMessageStatus } from './status.js';
+import { canTransition, deriveMessageStatus } from '@notifyhub/shared';
 
 test('deriveMessageStatus covers the design table', () => {
   assert.equal(deriveMessageStatus(['PENDING', 'QUEUED']), 'PENDING');

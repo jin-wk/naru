@@ -5,7 +5,7 @@
 //   docker compose exec -T postgres createdb -U notifyhub notifyhub_e2e
 //   U=postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e
 //   DATABASE_URL=$U DIRECT_URL=$U pnpm --filter @notifyhub/database exec prisma migrate deploy
-// 실행: pnpm build && pnpm --filter @notifyhub/worker e2e
+// 실행(루트에서, 빌드 포함): pnpm e2e
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdtempSync } from 'node:fs';
@@ -28,7 +28,7 @@ assert.match(new URL(VALKEY_URL).pathname, /^\/[1-9]\d*$/, 'E2E_VALKEY_URL must 
 const SINK = 'http://localhost:4020';
 const API = 'http://localhost:3040';
 const USER = 'e2e-reliability';
-const root = resolve(import.meta.dirname, '../../..');
+const root = resolve(import.meta.dirname, '../..');
 const logDir = mkdtempSync(join(tmpdir(), 'notifyhub-e2e-'));
 const children = new Set();
 
@@ -592,8 +592,8 @@ try {
   await prisma.$executeRawUnsafe('TRUNCATE organization, outbox_event CASCADE');
   await redis.flushdb();
 
-  start('sink', 'apps/api', 'e2e/sink.mjs', { ...sharedEnv, PORT: '4020' });
-  start('api', 'apps/api', 'e2e/server.mjs', {
+  start('sink', 'tests', 'e2e/sink.mjs', { ...sharedEnv, PORT: '4020' });
+  start('api', 'tests', 'e2e/api-server.mjs', {
     ...sharedEnv,
     PORT: '3040',
     ALLOW_CUSTOM_WEBHOOK_HOSTS: 'true',

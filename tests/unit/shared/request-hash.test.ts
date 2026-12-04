@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hashRequest } from './request-hash.js';
+import { hashRequest } from '@notifyhub/shared';
 
 test('객체 키 순서가 달라도 같은 해시다', () => {
   assert.equal(

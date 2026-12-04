@@ -134,6 +134,9 @@ packages/
   contracts/  zod 요청 스키마, 에러 코드, 큐·잡 타입
   provider-sdk/ MessageProvider 인터페이스 + Email/Slack/Discord/Telegram 어댑터
   shared/     AES-256-GCM 암호화, 상태 전이·Message 상태 파생, 환경 변수 로더
+tests/
+  unit/       패키지별 단위 테스트
+  e2e/        장애 주입 E2E, 테스트용 API 서버와 HTTP sink
 ```
 
 ## 현재 구현된 것 (Phase 1)
@@ -167,7 +170,7 @@ Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결)
 
 ### 검증 방법과 결과
 
-Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 간 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`apps/api/e2e/server.mjs`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
+Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`tests/e2e/api-server.mjs`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
 
 | 시나리오 | 결과 |
 |---|---|
@@ -213,7 +216,7 @@ Provider 대신 로컬 HTTP sink(`apps/api/e2e/sink.mjs`)를 사용해 종단 �
 
 ### 장애 주입 검증
 
-`pnpm build && pnpm --filter @notifyhub/worker e2e`로 재현합니다. 전용 DB(`notifyhub_e2e`)와 Valkey DB 1을 쓰며 준비 방법은 `apps/worker/e2e/reliability.mjs` 상단에 있습니다.
+`pnpm e2e`(빌드 포함)로 재현합니다. 전용 DB(`notifyhub_e2e`)와 Valkey DB 1을 쓰며 준비 방법은 `tests/e2e/reliability.mjs` 상단에 있습니다.
 
 | 시나리오 | 결과 |
 |---|---|
@@ -266,6 +269,7 @@ API 문서(Swagger UI)는 `http://localhost:3000/docs`, OpenAPI JSON은 `/docs-j
 |---|---|
 | `pnpm build` / `pnpm typecheck` | 전체 빌드 / 타입 검사 |
 | `pnpm test` | 단위 테스트 (`node:test`) |
+| `pnpm e2e` | 빌드 후 장애 주입 E2E (전용 DB 준비 필요) |
 | `pnpm check` / `pnpm check:fix` | Biome 린트·포맷 검사 / 자동 수정 |
 | `pnpm infra:up` / `pnpm infra:down` | 로컬 인프라 시작 / 종료 |
 

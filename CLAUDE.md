@@ -247,9 +247,15 @@ packages/
   contracts/
   provider-sdk/
   shared/
+
+tests/
+  unit/
+  e2e/
 ```
 
 각 애플리케이션은 독립적으로 실행할 수 있어야 한다.
+
+테스트 코드는 앱과 패키지 안에 두지 않고 `tests/`에 모은다. 단위 테스트는 패키지의 공개 export를 대상으로 한다.
 
 공통 타입, 스키마, 유틸리티는 packages에서 관리한다.
 

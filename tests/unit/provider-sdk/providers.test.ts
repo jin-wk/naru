@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { DiscordProvider } from './discord.provider.js';
-import { EmailProvider } from './email.provider.js';
-import { SlackProvider } from './slack.provider.js';
-import { TelegramProvider } from './telegram.provider.js';
-import type { SendMessageInput } from './types.js';
+import {
+  DiscordProvider,
+  EmailProvider,
+  type SendMessageInput,
+  SlackProvider,
+  TelegramProvider,
+} from '@notifyhub/provider-sdk';
 
 interface Recorded {
   url: string;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CircuitBreaker, type CircuitOutcome, computeDeferDelayMs } from './circuit-breaker.js';
+import { CircuitBreaker, type CircuitOutcome, computeDeferDelayMs } from '@notifyhub/shared';
 
 function setup() {
   const clock = { time: 0 };
