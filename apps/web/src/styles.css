@@ -98,6 +98,19 @@
   dialog[open] {
     animation: panel-in 160ms ease-out;
   }
+
+  /* 첫 화면에서 요청이 채널로 하나씩 퍼진다. 한 번만 재생한다. */
+  .route-enter {
+    animation: route-in 360ms ease-out both;
+    animation-delay: calc(var(--order) * 180ms + 200ms);
+  }
+}
+
+@keyframes route-in {
+  from {
+    transform: translateY(-0.5rem);
+    opacity: 0;
+  }
 }
 
 @keyframes panel-in {

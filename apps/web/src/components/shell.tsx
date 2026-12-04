@@ -1,10 +1,12 @@
 import { SignedIn, SignedOut, SignInButton, UserButton, useAuth } from '@clerk/clerk-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { ApiError } from '../lib/api';
 import { useMe, useProjects } from '../lib/queries';
+import { Brand } from './brand';
 import { ChannelsIcon, KeyIcon, OverviewIcon, ProjectsIcon, SendIcon, TemplateIcon } from './icons';
+import { Landing } from './landing';
 import { Button } from './ui';
 
 const hasClerk = Boolean(import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY);
@@ -12,53 +14,37 @@ const hasClerk = Boolean(import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY);
 export function Shell() {
   if (!hasClerk) {
     return (
-      <Entrance>
-        <p className="text-sm text-muted">
-          PUBLIC_CLERK_PUBLISHABLE_KEY가 설정되지 않아 대시보드를 쓸 수 없습니다. .env에 값을 넣고
-          웹 서버를 다시 시작하세요.
-        </p>
-      </Entrance>
+      <Landing
+        action={
+          <p className="w-full max-w-md rounded-md border border-warn/30 bg-warn-soft p-3 text-sm text-warn">
+            PUBLIC_CLERK_PUBLISHABLE_KEY가 설정되지 않아 로그인할 수 없습니다. .env에 값을 넣고 웹
+            서버를 다시 시작하세요.
+          </p>
+        }
+      />
     );
   }
 
   return (
     <>
       <SignedOut>
-        <Entrance>
-          <SignInButton>
-            <Button className="w-full">로그인</Button>
-          </SignInButton>
-        </Entrance>
+        <Landing
+          headerAction={
+            <SignInButton>
+              <Button variant="secondary">로그인</Button>
+            </SignInButton>
+          }
+          action={
+            <SignInButton>
+              <Button className="px-4 py-2.5">시작하기</Button>
+            </SignInButton>
+          }
+        />
       </SignedOut>
       <SignedIn>
         <PerUser />
       </SignedIn>
     </>
-  );
-}
-
-function Brand() {
-  return (
-    <span className="flex items-center gap-2 text-lg font-bold tracking-tight">
-      <span className="grid size-7 place-items-center rounded-md bg-accent text-canvas">
-        <ChannelsIcon />
-      </span>
-      NotifyHub
-    </span>
-  );
-}
-
-function Entrance({ children }: { children: ReactNode }) {
-  return (
-    <main className="grid min-h-screen place-items-center p-6">
-      <div className="w-full max-w-sm space-y-5 rounded-xl border border-line bg-surface p-8">
-        <Brand />
-        <h1 className="text-xl font-semibold">
-          Email, Slack, Discord, Telegram 알림을 한곳에서 보내고 확인하세요.
-        </h1>
-        {children}
-      </div>
-    </main>
   );
 }
 

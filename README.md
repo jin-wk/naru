@@ -278,7 +278,7 @@ const valid =
 
 | 영역 | 내용 |
 |---|---|
-| 웹 | React 19 + TanStack Router/Query + Tailwind CSS 4, Pretendard(직접 호스팅). 다크 테마 사이드바 대시보드, 개요 지표와 차트, 생성·수정은 옆 패널, 채널별 전달 경로 표시, 좁은 화면 대응 |
+| 웹 | React 19 + TanStack Router/Query + Tailwind CSS 4, Pretendard(직접 호스팅). 로그인 전 소개 화면, 다크 테마 사이드바 대시보드, 개요 지표와 차트, 생성·수정은 옆 패널, 채널별 전달 경로 표시, 좁은 화면 대응 |
 | 프로젝트 | 생성·목록 |
 | API Key | 발급(원문은 한 번만 표시)·목록·폐기 |
 | 채널 | 타입별 입력 폼, 수정, 자격 증명 교체, 사용 중지, 삭제 |
