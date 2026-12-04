@@ -23,6 +23,7 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { channelScenarios } from './channels.mjs';
 import { dashboardMessageScenarios } from './dashboard-messages.mjs';
+import { templateScenarios } from './templates.mjs';
 import { webhookScenarios } from './webhooks.mjs';
 
 const DATABASE_URL =
@@ -383,6 +384,16 @@ async function scenarios() {
   await dashboardMessageScenarios({
     sink: SINK,
     prisma,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
+    sinkRequests,
+  });
+  await templateScenarios({
+    sink: SINK,
     call,
     request,
     until,

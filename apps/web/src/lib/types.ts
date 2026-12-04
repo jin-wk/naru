@@ -1,6 +1,17 @@
 // API 응답 형태. 날짜는 JSON이라 문자열이다.
 import type { ChannelType } from '@notifyhub/contracts';
 
+export interface Template {
+  id: string;
+  projectId: string;
+  name: string;
+  subject: string | null;
+  body: string;
+  variables: string[];
+  version: number;
+  updatedAt: string;
+}
+
 export type MessageStatus =
   | 'PENDING'
   | 'PROCESSING'
@@ -46,6 +57,7 @@ export interface Delivery {
 
 export interface Message {
   id: string;
+  templateId: string | null;
   status: MessageStatus;
   subject: string | null;
   body: string;

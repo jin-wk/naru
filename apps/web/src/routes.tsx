@@ -5,6 +5,7 @@ import { ChannelsPage } from './pages/channels';
 import { MessageDetailPage } from './pages/message-detail';
 import { MessagesPage } from './pages/messages';
 import { ProjectsPage } from './pages/projects';
+import { TemplatesPage } from './pages/templates';
 
 const rootRoute = createRootRoute({ component: Shell });
 
@@ -38,10 +39,17 @@ const messageRoute = createRoute({
   component: MessageDetailPage,
 });
 
+const templatesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/templates',
+  component: TemplatesPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   projectsRoute,
   messagesRoute,
   messageRoute,
   channelsRoute,
+  templatesRoute,
   apiKeysRoute,
 ]);

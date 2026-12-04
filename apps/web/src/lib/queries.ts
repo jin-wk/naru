@@ -10,6 +10,7 @@ import type {
   MessageStatus,
   Page,
   Project,
+  Template,
 } from './types';
 
 const POLL_MS = 2000;
@@ -23,6 +24,7 @@ export const queryKeys = {
   projects: ['projects'] as const,
   apiKeys: (projectId: string) => ['api-keys', projectId] as const,
   channels: (projectId: string) => ['channels', projectId] as const,
+  templates: (projectId: string) => ['templates', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   message: (projectId: string, messageId: string) => ['messages', projectId, messageId] as const,
 };
@@ -91,5 +93,14 @@ export function useMessage(projectId: string, messageId: string) {
     queryFn: () => api<MessageDetail>(`${messagesPath(projectId)}/${messageId}`),
     refetchInterval: (query) =>
       query.state.data && isInProgress(query.state.data.status) ? POLL_MS : false,
+  });
+}
+
+export function useTemplates(projectId: string) {
+  const api = useApi();
+
+  return useQuery({
+    queryKey: queryKeys.templates(projectId),
+    queryFn: () => api<List<Template>>(`/v1/templates?projectId=${encodeURIComponent(projectId)}`),
   });
 }

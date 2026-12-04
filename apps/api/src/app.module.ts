@@ -12,6 +12,7 @@ import { HealthController } from './health/health.controller.js';
 import { MessageModule } from './message/message.module.js';
 import { OrganizationModule } from './organization/organization.module.js';
 import { ProjectModule } from './project/project.module.js';
+import { TemplateModule } from './template/template.module.js';
 import { WebhookModule } from './webhook/webhook.module.js';
 
 @Module({
@@ -27,6 +28,7 @@ import { WebhookModule } from './webhook/webhook.module.js';
     ProjectModule,
     ApiKeyModule,
     ChannelModule,
+    TemplateModule,
     MessageModule,
     WebhookModule,
   ],

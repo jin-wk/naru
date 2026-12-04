@@ -3,8 +3,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useApi } from '../lib/api';
-import { messagesPath, queryKeys, useChannels } from '../lib/queries';
-import type { Channel, Message } from '../lib/types';
+import { messagesPath, queryKeys, useChannels, useTemplates } from '../lib/queries';
+import type { Channel, Message, Template } from '../lib/types';
+import { readVariables, TemplatePreview, useVariables, VariableFields } from './template-fields';
 import { Button, Card, controlClass, ErrorMessage, Field, QueryState, TextField } from './ui';
 
 export function SendMessage({ projectId }: { projectId: string }) {
@@ -13,6 +14,9 @@ export function SendMessage({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const channels = useChannels(projectId);
   const [selected, setSelected] = useState<string[]>([]);
+  const templates = useTemplates(projectId);
+  const [templateId, setTemplateId] = useState('');
+  const template = templates.data?.data.find((item) => item.id === templateId);
   // 같은 내용을 다시 제출하면(연타, 응답 유실) 한 번만 생성된다. 내용을 바꾸면 새 키가 된다.
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
@@ -43,11 +47,14 @@ export function SendMessage({ projectId }: { projectId: string }) {
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
-            const subject = String(data.get('subject')).trim();
 
             send.mutate({
-              subject: subject || undefined,
-              text: String(data.get('text')),
+              ...(template
+                ? { templateId: template.id, variables: readVariables(data, template.variables) }
+                : {
+                    subject: String(data.get('subject')).trim() || undefined,
+                    text: String(data.get('text')),
+                  }),
               targets: usable
                 .filter((channel) => selected.includes(channel.id))
                 .map((channel) => ({
@@ -86,10 +93,39 @@ export function SendMessage({ projectId }: { projectId: string }) {
               />
             ))}
           </fieldset>
-          <TextField label="제목 (선택)" name="subject" maxLength={200} />
-          <Field label="내용">
-            <textarea className={controlClass} name="text" rows={4} required maxLength={10000} />
-          </Field>
+          {Boolean(templates.data?.data.length) && (
+            <Field label="템플릿">
+              <select
+                className={controlClass}
+                value={template ? templateId : ''}
+                onChange={(event) => setTemplateId(event.target.value)}
+              >
+                <option value="">사용하지 않음</option>
+                {templates.data?.data.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <ErrorMessage error={templates.error} />
+          {template ? (
+            <TemplateInputs key={template.id} template={template} />
+          ) : (
+            <>
+              <TextField label="제목 (선택)" name="subject" maxLength={200} />
+              <Field label="내용">
+                <textarea
+                  className={controlClass}
+                  name="text"
+                  rows={4}
+                  required
+                  maxLength={10000}
+                />
+              </Field>
+            </>
+          )}
           <Button type="submit" disabled={send.isPending || selected.length === 0}>
             보내기
           </Button>
@@ -129,5 +165,16 @@ function Target({
         />
       )}
     </div>
+  );
+}
+
+function TemplateInputs({ template }: { template: Template }) {
+  const [values, setValue] = useVariables();
+
+  return (
+    <>
+      <VariableFields names={template.variables} values={values} onChange={setValue} />
+      <TemplatePreview subject={template.subject} body={template.body} values={values} />
+    </>
   );
 }

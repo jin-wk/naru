@@ -95,20 +95,46 @@ export const updateChannelSchema = z
   .refine((value) => Object.keys(value).length > 0, { message: 'Nothing to update' });
 export type UpdateChannelInput = z.infer<typeof updateChannelSchema>;
 
-export const createMessageSchema = z.object({
-  subject: z.string().max(200).optional(),
-  text: z.string().min(1).max(10_000),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-  targets: z
-    .array(
-      z.object({
-        channelId: z.string().min(1),
-        to: z.string().trim().min(1).max(320).optional(),
-      }),
-    )
-    .min(1)
-    .max(50),
-});
+/** 치환이 끝난 내용에도 같은 제한을 적용한다. */
+export const MESSAGE_LIMITS = { subject: 200, text: 10_000 } as const;
+
+export const MAX_VARIABLES = 50;
+
+/** 내용은 text를 직접 주거나 templateId + variables로 만든다. */
+export const createMessageSchema = z
+  .object({
+    subject: z.string().max(MESSAGE_LIMITS.subject).optional(),
+    text: z.string().min(1).max(MESSAGE_LIMITS.text).optional(),
+    templateId: z.string().min(1).optional(),
+    variables: z
+      .record(z.string(), z.string().max(2000))
+      .refine((value) => Object.keys(value).length <= MAX_VARIABLES, {
+        message: `At most ${MAX_VARIABLES} variables`,
+      })
+      .optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+    targets: z
+      .array(
+        z.object({
+          channelId: z.string().min(1),
+          to: z.string().trim().min(1).max(320).optional(),
+        }),
+      )
+      .min(1)
+      .max(50),
+  })
+  .refine((value) => (value.text === undefined) !== (value.templateId === undefined), {
+    message: 'Provide exactly one of text or templateId',
+    path: ['text'],
+  })
+  .refine((value) => value.templateId === undefined || value.subject === undefined, {
+    message: 'The subject comes from the template',
+    path: ['subject'],
+  })
+  .refine((value) => value.templateId !== undefined || value.variables === undefined, {
+    message: 'variables require templateId',
+    path: ['variables'],
+  });
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
 
 /** Idempotency-Key 헤더: 출력 가능한 ASCII 1~255자 */

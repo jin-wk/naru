@@ -1,12 +1,18 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { type CreateMessageInput, ERROR_CODES, type ListMessagesQuery } from '@notifyhub/contracts';
+import {
+  type CreateMessageInput,
+  ERROR_CODES,
+  type ErrorCode,
+  type ListMessagesQuery,
+  MESSAGE_LIMITS,
+} from '@notifyhub/contracts';
 import {
   createEnqueueEvent,
   type Prisma,
   PrismaService,
   refreshMessageStatus,
 } from '@notifyhub/database';
-import { hashRequest } from '@notifyhub/shared';
+import { hashRequest, renderTemplate } from '@notifyhub/shared';
 import type { ApiKeyContext } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
 import { claimKey, findReplay, isUniqueViolation } from './idempotency.js';
@@ -43,6 +49,7 @@ const ATTEMPT_SELECT = {
 const MESSAGE_SELECT = {
   id: true,
   projectId: true,
+  templateId: true,
   status: true,
   subject: true,
   body: true,
@@ -50,6 +57,16 @@ const MESSAGE_SELECT = {
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.MessageSelect;
+
+interface MessageContent {
+  templateId?: string;
+  subject?: string;
+  body: string;
+}
+
+function unprocessable(code: ErrorCode, message: string, details?: unknown): AppException {
+  return new AppException(code, message, HttpStatus.UNPROCESSABLE_ENTITY, details);
+}
 
 @Injectable()
 export class MessageService {
@@ -73,13 +90,15 @@ export class MessageService {
       }
     }
 
+    // 여기서 실패하면 Idempotency-Key를 쓰지 않으므로 고쳐서 같은 키로 다시 보낼 수 있다.
     const channels = await this.loadChannels(auth, input);
+    const content = await this.resolveContent(auth, input);
 
     try {
       return await this.prisma.$transaction(async (tx) => {
         const keyId = idempotent ? await claimKey(tx, auth.organizationId, idempotent) : undefined;
 
-        const message = await this.insertMessage(tx, auth, input, channels);
+        const message = await this.insertMessage(tx, auth, input, content, channels);
 
         if (keyId) {
           await tx.idempotencyKey.update({
@@ -166,14 +185,14 @@ export class MessageService {
     tx: Prisma.TransactionClient,
     auth: MessageScope,
     input: CreateMessageInput,
+    content: MessageContent,
     channels: Map<string, string>,
   ) {
     const message = await tx.message.create({
       data: {
         organizationId: auth.organizationId,
         projectId: auth.projectId,
-        subject: input.subject,
-        body: input.text,
+        ...content,
         metadata: input.metadata as Prisma.InputJsonValue | undefined,
         deliveries: {
           create: input.targets.map((target) => ({
@@ -238,6 +257,59 @@ export class MessageService {
     }
 
     return message;
+  }
+
+  /** 템플릿은 접수 시점에 치환해 저장한다. 이후에 템플릿을 고쳐도 보낼 내용은 바뀌지 않는다. */
+  private async resolveContent(
+    auth: MessageScope,
+    input: CreateMessageInput,
+  ): Promise<MessageContent> {
+    if (!input.templateId) {
+      return { subject: input.subject, body: input.text as string };
+    }
+
+    const template = await this.prisma.template.findFirst({
+      where: {
+        id: input.templateId,
+        organizationId: auth.organizationId,
+        projectId: auth.projectId,
+      },
+    });
+
+    if (!template) {
+      throw unprocessable(
+        ERROR_CODES.TEMPLATE_NOT_AVAILABLE,
+        'The template does not exist or belongs to another project',
+      );
+    }
+
+    const rendered = renderTemplate(template, input.variables ?? {});
+
+    if (!rendered.ok) {
+      throw unprocessable(
+        ERROR_CODES.TEMPLATE_VARIABLES_MISSING,
+        `Missing template variables: ${rendered.missing.join(', ')}`,
+        rendered.missing.map((name) => ({ path: ['variables', name], message: 'is required' })),
+      );
+    }
+
+    const { subject, body } = rendered;
+
+    if (!body.trim() || body.length > MESSAGE_LIMITS.text) {
+      throw unprocessable(
+        ERROR_CODES.TEMPLATE_RENDER_INVALID,
+        `The rendered body must be 1-${MESSAGE_LIMITS.text} characters`,
+      );
+    }
+
+    if (subject && subject.length > MESSAGE_LIMITS.subject) {
+      throw unprocessable(
+        ERROR_CODES.TEMPLATE_RENDER_INVALID,
+        `The rendered subject must be at most ${MESSAGE_LIMITS.subject} characters`,
+      );
+    }
+
+    return { templateId: template.id, subject: subject ?? undefined, body };
   }
 
   private async loadChannels(auth: MessageScope, input: CreateMessageInput) {
