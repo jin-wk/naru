@@ -6,10 +6,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { buildDeliveryJobId, type ChannelType } from '@notifyhub/contracts';
-import { type Prisma, PrismaService } from '@notifyhub/database';
+import {
+  createEnqueueEvent,
+  type Prisma,
+  PrismaService,
+  refreshMessageStatus,
+} from '@notifyhub/database';
 import type { WorkerEnv } from '../config/env.js';
-import { applyFailure, createEnqueueEvent } from '../delivery/delivery-schedule.js';
-import { refreshMessageStatus } from '../delivery/message-status.js';
+import { applyFailure } from '../delivery/delivery-schedule.js';
 import { QueueService } from '../queue/queue.service.js';
 
 const BATCH_SIZE = 100;
@@ -74,6 +78,7 @@ export class Reconciler implements OnApplicationBootstrap, OnModuleDestroy {
       await this.recoverStuckSending();
       await this.republishLost();
       await this.purgePublishedEvents();
+      await this.purgeExpiredKeys();
     } catch (error) {
       this.logger.error('Reconcile failed', error instanceof Error ? error.stack : String(error));
     }
@@ -183,7 +188,7 @@ export class Reconciler implements OnApplicationBootstrap, OnModuleDestroy {
         return false;
       }
 
-      await createEnqueueEvent(tx, delivery, new Date());
+      await createEnqueueEvent(tx, delivery);
 
       return true;
     });
@@ -210,6 +215,10 @@ export class Reconciler implements OnApplicationBootstrap, OnModuleDestroy {
         publishedAt: { lt: new Date(Date.now() - PUBLISHED_RETENTION_MS) },
       },
     });
+  }
+
+  private async purgeExpiredKeys(): Promise<void> {
+    await this.prisma.idempotencyKey.deleteMany({ where: { expiresAt: { lte: new Date() } } });
   }
 
   private cutoff(key: 'SENDING_STALE_MS' | 'QUEUED_STALE_MS'): Date {

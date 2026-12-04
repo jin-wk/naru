@@ -23,8 +23,8 @@ const ALLOWED_TRANSITIONS: Record<DeliveryStatusValue, readonly DeliveryStatusVa
   RETRY_WAIT: ['QUEUED', 'SENDING', 'CANCELED'],
   SENT: ['DELIVERED'],
   DELIVERED: [],
-  // 수동 재시도(Phase 3)에서만 사용한다.
-  FAILED: ['QUEUED'],
+  // 수동 재시도에서만 사용한다. 큐 등록(QUEUED)은 다른 발송과 같이 Dispatcher가 한다.
+  FAILED: ['PENDING'],
   CANCELED: [],
 };
 

@@ -1,14 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ChannelType, SendDeliveryJob } from '@notifyhub/contracts';
-import { type AttemptStatus, type Prisma, PrismaService } from '@notifyhub/database';
+import {
+  type AttemptStatus,
+  type Prisma,
+  PrismaService,
+  refreshMessageStatus,
+} from '@notifyhub/database';
 import type { SendMessageResult } from '@notifyhub/provider-sdk';
 import { decryptJson } from '@notifyhub/shared';
 import type { Job } from 'bullmq';
 import type { WorkerEnv } from '../config/env.js';
 import { ProviderRegistry } from '../provider/provider.registry.js';
 import { applyFailure } from './delivery-schedule.js';
-import { refreshMessageStatus } from './message-status.js';
 
 type ClaimedDelivery = Prisma.DeliveryGetPayload<{ include: { channel: true; message: true } }>;
 

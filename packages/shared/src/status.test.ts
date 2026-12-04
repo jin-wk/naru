@@ -16,5 +16,8 @@ test('canTransition allows the happy path and rejects invalid moves', () => {
   assert.equal(canTransition('QUEUED', 'SENDING'), true);
   assert.equal(canTransition('SENDING', 'SENT'), true);
   assert.equal(canTransition('SENT', 'QUEUED'), false);
+  // 수동 재시도
+  assert.equal(canTransition('FAILED', 'PENDING'), true);
+  assert.equal(canTransition('SENT', 'PENDING'), false);
   assert.equal(canTransition('CANCELED', 'SENDING'), false);
 });

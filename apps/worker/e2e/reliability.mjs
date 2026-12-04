@@ -101,9 +101,9 @@ async function startWorker() {
   return worker;
 }
 
-async function call(path, { token, body, headers = {} } = {}) {
+async function request(path, { token, body, headers = {}, method } = {}) {
   const response = await fetch(API + path, {
-    method: body ? 'POST' : 'GET',
+    method: method ?? (body ? 'POST' : 'GET'),
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : { 'x-test-user': USER }),
@@ -111,11 +111,16 @@ async function call(path, { token, body, headers = {} } = {}) {
     },
     body: body && JSON.stringify(body),
   });
-  const json = await response.json();
 
-  assert.ok(response.ok, `${path} -> ${response.status} ${JSON.stringify(json)}`);
+  return { status: response.status, body: await response.json() };
+}
 
-  return json;
+async function call(path, options) {
+  const { status, body } = await request(path, options);
+
+  assert.ok(status < 300, `${path} -> ${status} ${JSON.stringify(body)}`);
+
+  return body;
 }
 
 const sinkRequests = async (path) =>
@@ -130,7 +135,7 @@ let apiKey;
 let sequence = 0;
 
 /** sink 경로로 향하는 Slack 채널을 만들고 메시지를 하나 보낸다. */
-async function send(mode) {
+async function createChannel(mode) {
   sequence += 1;
   const path = `/slack/${mode}/${sequence}`;
   const channel = await call('/v1/channels', {
@@ -141,9 +146,15 @@ async function send(mode) {
       credentials: { webhookUrl: SINK + path },
     },
   });
+
+  return { path, channelId: channel.id };
+}
+
+async function send(mode) {
+  const { path, channelId } = await createChannel(mode);
   const message = await call('/v1/messages', {
     token: apiKey,
-    body: { text: mode, targets: [{ channelId: channel.id }] },
+    body: { text: mode, targets: [{ channelId }] },
   });
 
   return { path, id: message.id, deliveryId: message.deliveries[0].id };
@@ -312,6 +323,9 @@ async function scenarios() {
     check('failed job left behind', 'removed and republished');
   }
 
+  await idempotencyScenarios();
+  await manualRetryScenarios();
+
   const unfinished = await prisma.delivery.count({
     where: { status: { notIn: ['SENT', 'FAILED'] } },
   });
@@ -319,6 +333,158 @@ async function scenarios() {
   check('all deliveries', 'terminal');
 
   await stop(worker);
+}
+
+const postMessage = (body, key, token = apiKey) =>
+  request('/v1/messages', { token, body, headers: key ? { 'idempotency-key': key } : {} });
+
+async function idempotencyScenarios() {
+  const ok = await createChannel('ok');
+  const body = { text: 'idem', metadata: { a: 1, b: 2 }, targets: [{ channelId: ok.channelId }] };
+  const rows = () => prisma.message.count({ where: { body: 'idem' } });
+
+  // 동시에 10번 보내도 메시지는 하나
+  const responses = await Promise.all(Array.from({ length: 10 }, () => postMessage(body, 'k1')));
+  assert.deepEqual(
+    responses.map((r) => r.status),
+    Array(10).fill(202),
+  );
+  assert.equal(new Set(responses.map((r) => r.body.id)).size, 1);
+  assert.equal(await rows(), 1);
+  assert.equal(await prisma.idempotencyKey.count({ where: { key: 'k1' } }), 1);
+  const [delivery] = responses[0].body.deliveries;
+  assert.equal(await prisma.outboxEvent.count({ where: { aggregateId: delivery.id } }), 1);
+  await settled(responses[0].body.id);
+  assert.equal((await sinkRequests(ok.path)).length, 1);
+  check('idempotency concurrent', '10 requests -> 1 message, 1 send');
+
+  const reordered = await postMessage({ ...body, metadata: { b: 2, a: 1 } }, 'k1');
+  assert.equal(reordered.status, 202);
+  assert.equal(reordered.body.id, responses[0].body.id);
+  assert.equal(reordered.body.deliveries[0].status, 'PENDING');
+  check('idempotency replay', 'stored first response, even with reordered keys');
+
+  const changed = await postMessage({ ...body, text: 'other' }, 'k1');
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.error.code, 'IDEMPOTENCY_KEY_REUSED');
+  check('idempotency reuse', '409 for a different body');
+
+  const first = await postMessage(body);
+  const second = await postMessage(body);
+  assert.notEqual(first.body.id, second.body.id);
+  check('no key', 'two requests -> two messages');
+
+  await prisma.idempotencyKey.updateMany({
+    where: { key: 'k1' },
+    data: { expiresAt: new Date(0) },
+  });
+  const afterExpiry = await postMessage(body, 'k1');
+  assert.equal(afterExpiry.status, 202);
+  assert.notEqual(afterExpiry.body.id, responses[0].body.id);
+  check('idempotency expiry', 'expired key creates a new message');
+
+  // 실패한 요청은 키를 소비하지 않는다
+  const rejected = await postMessage({ ...body, targets: [{ channelId: 'missing' }] }, 'k2');
+  assert.equal(rejected.status, 422);
+  assert.equal((await postMessage(body, 'k2')).status, 202);
+  check('idempotency after 422', 'key stays usable');
+
+  assert.equal((await postMessage(body, 'x'.repeat(256))).status, 400);
+  check('idempotency bad header', '400');
+
+  const other = await call('/v1/projects', { body: { name: 'other' } });
+  const otherKey = (await call(`/v1/projects/${other.id}/api-keys`, { body: { name: 'o' } })).key;
+  const otherChannel = await call('/v1/channels', {
+    body: {
+      projectId: other.id,
+      type: 'SLACK',
+      name: 'other',
+      credentials: { webhookUrl: `${SINK}/slack/ok/other` },
+    },
+  });
+  const elsewhere = await postMessage(
+    { ...body, targets: [{ channelId: otherChannel.id }] },
+    'k1',
+    otherKey,
+  );
+  assert.equal(elsewhere.status, 202);
+  check('idempotency scope', 'the same key is independent per project');
+
+  const foreign = await request(`/v1/messages/${first.body.id}/retry`, {
+    token: otherKey,
+    method: 'POST',
+  });
+  assert.equal(foreign.status, 404);
+  check('retry other project', '404');
+
+  await prisma.idempotencyKey.updateMany({
+    where: { key: 'k2' },
+    data: { expiresAt: new Date(0) },
+  });
+  await until('expired keys to be purged', async () => {
+    return (await prisma.idempotencyKey.count({ where: { key: 'k2' } })) === 0;
+  });
+  check('idempotency purge', 'Reconciler removed the expired key');
+
+  await until('all messages to settle', async () => {
+    const open = await prisma.message.count({
+      where: { status: { in: ['PENDING', 'PROCESSING'] } },
+    });
+
+    return open === 0;
+  });
+}
+
+const retry = (id) => request(`/v1/messages/${id}/retry`, { token: apiKey, method: 'POST' });
+
+async function manualRetryScenarios() {
+  // 5번 실패 -> FAILED -> 수동 재시도 -> 6번째 성공
+  const flaky = await send('flaky/5');
+  const failed = await settled(flaky.id);
+  assert.equal(failed.status, 'FAILED');
+  const history = failed.deliveries[0].attempts;
+  assert.equal((await retry(flaky.id)).status, 202);
+  const recovered = await until('retried message', async () => {
+    const message = await read(flaky.id);
+
+    return message.status === 'COMPLETED' && message;
+  });
+  assert.equal(recovered.deliveries[0].attempts.length, 6);
+  assert.deepEqual(recovered.deliveries[0].attempts.slice(0, 5), history);
+  assert.equal(recovered.deliveries[0].attempts[5].attemptNumber, 6);
+  check('manual retry', 'COMPLETED on attempt 6, earlier attempts unchanged');
+
+  assert.equal((await retry(flaky.id)).status, 409);
+  check('retry completed message', '409');
+
+  // 계속 실패: 수동 재시도마다 예산 5회를 새로 받고, 동시 요청은 한 번만 적용된다
+  const failing = await send('500');
+  await settled(failing.id);
+  const both = await Promise.all([retry(failing.id), retry(failing.id)]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [202, 409]);
+  await until('second failure', async () => {
+    const message = await read(failing.id);
+
+    return message.deliveries[0].attempts.length === 10 && message.status === 'FAILED';
+  });
+  await sleep(2000);
+  assert.equal((await sinkRequests(failing.path)).length, 10);
+  check('concurrent manual retry', 'one extra round: 5 -> 10 attempts');
+
+  // 부분 실패: 성공한 Delivery는 다시 보내지 않는다
+  const good = await createChannel('ok');
+  const bad = await createChannel('flaky/1');
+  await prisma.channel.update({ where: { id: bad.channelId }, data: { maxAttempts: 1 } });
+  const mixed = await call('/v1/messages', {
+    token: apiKey,
+    body: { text: 'mixed', targets: [{ channelId: good.channelId }, { channelId: bad.channelId }] },
+  });
+  assert.equal((await settled(mixed.id)).status, 'PARTIALLY_FAILED');
+  assert.equal((await retry(mixed.id)).status, 202);
+  await until('mixed message', async () => (await read(mixed.id)).status === 'COMPLETED');
+  assert.equal((await sinkRequests(good.path)).length, 1);
+  assert.equal((await sinkRequests(bad.path)).length, 2);
+  check('partial retry', 'only the failed delivery was resent');
 }
 
 async function organizationId() {

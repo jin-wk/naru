@@ -170,6 +170,12 @@ importers:
 
   packages/database:
     dependencies:
+      '@notifyhub/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@notifyhub/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@prisma/adapter-pg':
         specifier: 7.10.1
         version: 7.10.1

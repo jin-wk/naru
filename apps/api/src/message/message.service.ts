@@ -1,14 +1,15 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { type CreateMessageInput, ERROR_CODES, type ListMessagesQuery } from '@notifyhub/contracts';
 import {
-  type CreateMessageInput,
-  type DeliveryEnqueuePayload,
-  ERROR_CODES,
-  type ListMessagesQuery,
-  OUTBOX_EVENT_TYPES,
-} from '@notifyhub/contracts';
-import { type Prisma, PrismaService } from '@notifyhub/database';
+  createEnqueueEvent,
+  type Prisma,
+  PrismaService,
+  refreshMessageStatus,
+} from '@notifyhub/database';
+import { hashRequest } from '@notifyhub/shared';
 import type { ApiKeyContext } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
+import { claimKey, findReplay, isUniqueViolation } from './idempotency.js';
 
 const DELIVERY_SELECT = {
   id: true,
@@ -51,52 +52,149 @@ export class MessageService {
   /**
    * Message, Delivery, OutboxEvent를 한 트랜잭션으로 저장한다.
    * 큐 등록은 API가 하지 않고 Worker의 Outbox Dispatcher가 담당한다.
+   * Idempotency-Key가 있으면 키와 응답도 같은 트랜잭션에 남겨 중복 생성을 막는다.
    */
-  async create(auth: ApiKeyContext, input: CreateMessageInput) {
+  async create(auth: ApiKeyContext, input: CreateMessageInput, idempotencyKey?: string) {
+    const idempotent = idempotencyKey
+      ? { projectId: auth.projectId, key: idempotencyKey, requestHash: hashRequest(input) }
+      : undefined;
+
+    if (idempotent) {
+      const replay = await findReplay(this.prisma, idempotent);
+
+      if (replay !== undefined) {
+        return replay;
+      }
+    }
+
     const channels = await this.loadChannels(auth, input);
 
-    const message = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.message.create({
-        data: {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const keyId = idempotent ? await claimKey(tx, auth.organizationId, idempotent) : undefined;
+
+        const message = await this.insertMessage(tx, auth, input, channels);
+
+        if (keyId) {
+          await tx.idempotencyKey.update({
+            where: { id: keyId },
+            data: {
+              messageId: message.id,
+              responseStatus: HttpStatus.ACCEPTED,
+              responseBody: JSON.parse(JSON.stringify(message)) as Prisma.InputJsonValue,
+            },
+          });
+        }
+
+        return message;
+      });
+    } catch (error) {
+      // 유니크 위반은 트랜잭션을 중단시키므로 밖에서 먼저 커밋된 요청의 응답을 찾는다.
+      if (idempotent && isUniqueViolation(error)) {
+        const replay = await findReplay(this.prisma, idempotent);
+
+        if (replay !== undefined) {
+          return replay;
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  /**
+   * 최종 실패한 Delivery를 다시 발송한다. 시도 번호는 이어지고(이력 보존), 재시도 예산은 새로 받는다.
+   * 삭제되거나 비활성화된 채널의 Delivery는 대상에서 제외한다.
+   */
+  async retry(auth: ApiKeyContext, messageId: string) {
+    await this.get(auth, messageId);
+
+    const retried = await this.prisma.$transaction(async (tx) => {
+      const failed = await tx.delivery.findMany({
+        where: {
+          messageId,
           organizationId: auth.organizationId,
-          projectId: auth.projectId,
-          subject: input.subject,
-          body: input.text,
-          metadata: input.metadata as Prisma.InputJsonValue | undefined,
-          deliveries: {
-            create: input.targets.map((target) => ({
-              organizationId: auth.organizationId,
-              channelId: target.channelId,
-              recipient: target.to ?? '',
-            })),
-          },
+          status: 'FAILED',
+          channel: { enabled: true, deletedAt: null },
         },
-        select: { ...MESSAGE_SELECT, deliveries: { select: DELIVERY_SELECT } },
+        include: { channel: { select: { type: true } } },
+        orderBy: { id: 'asc' },
       });
 
-      await tx.outboxEvent.createMany({
-        data: created.deliveries.map((delivery) => {
-          const payload: DeliveryEnqueuePayload = {
-            deliveryId: delivery.id,
-            organizationId: auth.organizationId,
-            channelType: channels.get(delivery.channelId) ?? 'EMAIL',
-            queueEpoch: 0,
-            attemptCount: 0,
-          };
+      let count = 0;
 
-          return {
-            organizationId: auth.organizationId,
-            type: OUTBOX_EVENT_TYPES.deliveryEnqueue,
-            aggregateId: delivery.id,
-            payload,
-          };
-        }),
-      });
+      for (const delivery of failed) {
+        // 동시에 들어온 재시도 요청 중 하나만 전이에 성공한다.
+        const updated = await tx.delivery.updateMany({
+          where: { id: delivery.id, status: 'FAILED', queueEpoch: delivery.queueEpoch },
+          data: {
+            status: 'PENDING',
+            queueEpoch: delivery.queueEpoch + 1,
+            retryFloor: delivery.attemptCount,
+            nextAttemptAt: null,
+            lastErrorCode: null,
+          },
+        });
 
-      return created;
+        if (updated.count === 1) {
+          await createEnqueueEvent(tx, { ...delivery, queueEpoch: delivery.queueEpoch + 1 });
+          count += 1;
+        }
+      }
+
+      if (count > 0) {
+        await refreshMessageStatus(tx, messageId);
+      }
+
+      return count;
     });
 
-    return message;
+    if (retried === 0) {
+      throw AppException.conflict('The message has no failed delivery that can be retried');
+    }
+
+    return this.get(auth, messageId);
+  }
+
+  private async insertMessage(
+    tx: Prisma.TransactionClient,
+    auth: ApiKeyContext,
+    input: CreateMessageInput,
+    channels: Map<string, string>,
+  ) {
+    const message = await tx.message.create({
+      data: {
+        organizationId: auth.organizationId,
+        projectId: auth.projectId,
+        subject: input.subject,
+        body: input.text,
+        metadata: input.metadata as Prisma.InputJsonValue | undefined,
+        deliveries: {
+          create: input.targets.map((target) => ({
+            organizationId: auth.organizationId,
+            channelId: target.channelId,
+            recipient: target.to ?? '',
+          })),
+        },
+      },
+      select: {
+        ...MESSAGE_SELECT,
+        deliveries: { select: { ...DELIVERY_SELECT, queueEpoch: true } },
+      },
+    });
+
+    for (const delivery of message.deliveries) {
+      await createEnqueueEvent(tx, {
+        ...delivery,
+        organizationId: auth.organizationId,
+        channel: { type: channels.get(delivery.channelId) ?? 'EMAIL' },
+      });
+    }
+
+    return {
+      ...message,
+      deliveries: message.deliveries.map(({ queueEpoch: _, ...delivery }) => delivery),
+    };
   }
 
   async list(auth: ApiKeyContext, query: ListMessagesQuery) {

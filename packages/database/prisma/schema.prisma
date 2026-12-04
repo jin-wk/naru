@@ -230,6 +230,7 @@ model Delivery {
   nextAttemptAt     DateTime?      @map("next_attempt_at")
   lockedAt          DateTime?      @map("locked_at") // SENDING 진입 시각 (Reconciler 타임아웃 기준)
   queueEpoch        Int            @default(0) @map("queue_epoch") // 수동 재시도마다 증가 → BullMQ jobId에 사용
+  retryFloor        Int            @default(0) @map("retry_floor") // 마지막 수동 재시도 시점의 attemptCount. 재시도 예산의 기준
   providerMessageId String?        @map("provider_message_id")
   lastErrorCode     String?        @map("last_error_code")
   sentAt            DateTime?      @map("sent_at")
