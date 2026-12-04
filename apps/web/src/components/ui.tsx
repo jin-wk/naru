@@ -79,10 +79,15 @@ export function PageHeader({
   );
 }
 
-/** 목록과 본문을 담는 면. 화면마다 하나를 기본으로 하고 겹쳐 쌓지 않는다. */
+/**
+ * 목록과 본문을 담는 면. 화면마다 하나를 기본으로 하고 겹쳐 쌓지 않는다.
+ * relative가 없으면 표 안의 sr-only(absolute) 글자가 페이지 폭을 넓힌다.
+ */
 export function Surface({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`overflow-x-auto rounded-xl border border-line bg-surface ${className}`}>
+    <section
+      className={`relative overflow-x-auto rounded-xl border border-line bg-surface ${className}`}
+    >
       {children}
     </section>
   );

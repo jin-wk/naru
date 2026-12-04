@@ -54,6 +54,12 @@ export const KeyIcon = (props: Props) => (
   </Icon>
 );
 
+export const WebhookIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M4 14v5h16v-5M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+  </Icon>
+);
+
 export const ProjectsIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />

@@ -5,7 +5,15 @@ import { useState } from 'react';
 import { ApiError } from '../lib/api';
 import { useMe, useProjects } from '../lib/queries';
 import { Brand } from './brand';
-import { ChannelsIcon, KeyIcon, OverviewIcon, ProjectsIcon, SendIcon, TemplateIcon } from './icons';
+import {
+  ChannelsIcon,
+  KeyIcon,
+  OverviewIcon,
+  ProjectsIcon,
+  SendIcon,
+  TemplateIcon,
+  WebhookIcon,
+} from './icons';
 import { Landing } from './landing';
 import { Button } from './ui';
 
@@ -89,6 +97,7 @@ const TABS = [
   { to: '/projects/$projectId/templates', label: '템플릿', icon: TemplateIcon },
   { to: '/projects/$projectId/channels', label: '채널', icon: ChannelsIcon },
   { to: '/projects/$projectId/api-keys', label: 'API Key', icon: KeyIcon },
+  { to: '/projects/$projectId/webhooks', label: 'Webhook', icon: WebhookIcon },
 ] as const;
 
 const ROLES: Record<string, string> = {

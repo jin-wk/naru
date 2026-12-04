@@ -283,16 +283,14 @@ const valid =
 | API Key | 발급(원문은 한 번만 표시)·목록·폐기 |
 | 채널 | 타입별 입력 폼, 수정, 자격 증명 교체, 사용 중지, 삭제 |
 | 채널 API | `PATCH /v1/channels/:id`, `DELETE /v1/channels/:id`(soft delete, 이름 재사용 가능). 중지·삭제한 채널의 대기 중 Delivery는 보내지 않고 `FAILED`(`CHANNEL_DISABLED`) 처리 |
-
 | 메시지 | 채널을 골라 발송(중복 제출은 `Idempotency-Key`로 방지), 이력(커서 페이지네이션), Delivery·시도 타임라인, 실패 건 재시도. 처리 중이면 2초마다 갱신 |
 | 메시지 API | `/v1/projects/:projectId/messages`(발송·목록·상세·재시도). Clerk 인증과 프로젝트 소유 확인을 쓰며 브라우저에 API Key를 두지 않음 |
-
 | 템플릿 | `/v1/templates` 생성·목록·수정·삭제. `{{name}}` 치환(한 번만, 이스케이프 없음), 변수가 빠지면 422. 발송에 `templateId`·`variables`를 쓰며 메시지에는 치환된 본문을 저장 |
-
 | 개요·통계 | `GET /v1/analytics/usage`(24시간·7일·30일): 접수 수, 전달 성공률, 실패, 진행 중, 시도 p95, 시간대별 추이, 채널 상태, 최근 실패. Postgres 집계 |
 | 목록 필터 | 상태, 채널, 검색어(ID·제목·본문·받는 사람) |
+| Webhook 화면 | 받을 주소 등록(서명 secret은 한 번만 표시)·삭제, 전달 이력, 실패한 이벤트 재전송, 서명 검증 예제. 수정과 테스트 전송은 아직 없음 |
 
-남은 작업: Webhook 화면. 멤버 초대는 이후 단계로 미뤘습니다.
+멤버 초대는 이후 단계로 미뤘습니다.
 
 ## 로드맵
 
@@ -301,7 +299,7 @@ const valid =
 | 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
 | 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
-| 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인·템플릿·사용량 통계(완료), Webhook 화면 | 🚧 |
+| 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인·템플릿·사용량 통계·Webhook 화면 | ✅ |
 | 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
 
 Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.

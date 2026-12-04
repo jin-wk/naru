@@ -1,5 +1,28 @@
 // API 응답 형태. 날짜는 JSON이라 문자열이다.
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType, WebhookEventType } from '@notifyhub/contracts';
+
+export interface WebhookEndpoint {
+  id: string;
+  projectId: string;
+  url: string;
+  events: WebhookEventType[];
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface WebhookEvent {
+  id: string;
+  endpointId: string;
+  eventType: WebhookEventType;
+  payload: { messageId: string; channelType: ChannelType };
+  status: 'PENDING' | 'SENDING' | 'RETRY_WAIT' | 'DELIVERED' | 'FAILED';
+  attemptCount: number;
+  nextAttemptAt: string | null;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  createdAt: string;
+  deliveredAt: string | null;
+}
 
 export interface Template {
   id: string;

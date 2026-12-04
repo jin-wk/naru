@@ -12,6 +12,8 @@ import type {
   Page,
   Project,
   Template,
+  WebhookEndpoint,
+  WebhookEvent,
 } from './types';
 
 const POLL_MS = 2000;
@@ -28,6 +30,8 @@ export const queryKeys = {
   templates: (projectId: string) => ['templates', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   usage: (projectId: string) => ['usage', projectId] as const,
+  webhooks: (projectId: string) => ['webhooks', projectId] as const,
+  webhookEvents: (webhookId: string) => ['webhook-events', webhookId] as const,
   message: (projectId: string, messageId: string) => ['messages', projectId, messageId] as const,
 };
 
@@ -135,5 +139,42 @@ export function useUsage(projectId: string, range: UsageRange) {
       return api<Usage>(`/v1/analytics/usage?${params}`);
     },
     refetchInterval: (query) => (query.state.data?.totals.inProgress ? POLL_MS * 2 : 30_000),
+  });
+}
+
+export function useWebhooks(projectId: string) {
+  const api = useApi();
+
+  return useQuery({
+    queryKey: queryKeys.webhooks(projectId),
+    queryFn: () =>
+      api<List<WebhookEndpoint>>(`/v1/webhooks?projectId=${encodeURIComponent(projectId)}`),
+  });
+}
+
+export function useWebhookEvents(webhookId: string) {
+  const api = useApi();
+
+  return useInfiniteQuery({
+    queryKey: queryKeys.webhookEvents(webhookId),
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: '20' });
+
+      if (pageParam) {
+        params.set('cursor', pageParam);
+      }
+
+      return api<Page<WebhookEvent>>(`/v1/webhooks/${webhookId}/events?${params}`);
+    },
+    initialPageParam: '',
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    // 열어 둔 동안 새 이벤트가 생길 수 있으므로, 대기 중인 것이 없어도 가끔 다시 읽는다.
+    refetchInterval: (query) => {
+      const open = query.state.data?.pages.some((page) =>
+        page.data.some((event) => event.status !== 'DELIVERED' && event.status !== 'FAILED'),
+      );
+
+      return open ? POLL_MS : 10_000;
+    },
   });
 }

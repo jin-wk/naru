@@ -7,6 +7,7 @@ import { MessagesPage } from './pages/messages';
 import { OverviewPage } from './pages/overview';
 import { ProjectsPage } from './pages/projects';
 import { TemplatesPage } from './pages/templates';
+import { WebhooksPage } from './pages/webhooks';
 
 const rootRoute = createRootRoute({ component: Shell });
 
@@ -52,6 +53,12 @@ const overviewRoute = createRoute({
   component: OverviewPage,
 });
 
+const webhooksRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/webhooks',
+  component: WebhooksPage,
+});
+
 export const routeTree = rootRoute.addChildren([
   projectsRoute,
   overviewRoute,
@@ -60,4 +67,5 @@ export const routeTree = rootRoute.addChildren([
   channelsRoute,
   templatesRoute,
   apiKeysRoute,
+  webhooksRoute,
 ]);

@@ -3,6 +3,7 @@ import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { PlusIcon } from '../components/icons';
 import { Quickstart } from '../components/quickstart';
+import { SecretReveal } from '../components/secret-reveal';
 import {
   Badge,
   Button,
@@ -69,7 +70,13 @@ function ApiKeys({ projectId }: { projectId: string }) {
         action={issueButton}
       />
 
-      {create.data && <IssuedKey value={create.data.key} onClose={() => create.reset()} />}
+      {create.data && (
+        <SecretReveal
+          message="이 키는 지금만 볼 수 있습니다. 안전한 곳에 복사해 두세요."
+          value={create.data.key}
+          onClose={() => create.reset()}
+        />
+      )}
       <ErrorMessage error={revoke.error} />
 
       <Surface>
@@ -168,21 +175,4 @@ function KeyStatus({ apiKey }: { apiKey: ApiKey }) {
   }
 
   return <Badge tone="green">사용 중</Badge>;
-}
-
-function IssuedKey({ value, onClose }: { value: string; onClose: () => void }) {
-  return (
-    <div className="space-y-3 rounded-xl border border-warn/30 bg-warn-soft p-4 text-sm">
-      <p className="font-semibold text-warn">
-        이 키는 지금만 볼 수 있습니다. 안전한 곳에 복사해 두세요.
-      </p>
-      <code className="block break-all rounded-md bg-surface p-3">{value}</code>
-      <div className="flex gap-2">
-        <Button onClick={() => void navigator.clipboard.writeText(value)}>복사</Button>
-        <Button variant="secondary" onClick={onClose}>
-          닫기
-        </Button>
-      </div>
-    </div>
-  );
 }
