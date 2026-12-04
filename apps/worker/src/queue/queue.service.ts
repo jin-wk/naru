@@ -1,4 +1,5 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   type ChannelType,
   DELIVERY_QUEUE_BY_CHANNEL,
@@ -6,20 +7,29 @@ import {
 } from '@notifyhub/contracts';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
+import type { WorkerEnv } from '../config/env.js';
 
 @Injectable()
 export class QueueService implements OnApplicationShutdown {
-  /** BullMQ Worker는 maxRetriesPerRequest: null 이 필수다. */
-  readonly connection = new Redis(process.env.VALKEY_URL ?? 'redis://localhost:6379', {
-    maxRetriesPerRequest: null,
-  });
+  readonly connection: Redis;
 
-  private readonly queues = new Map<ChannelType, Queue<SendDeliveryJob>>(
-    (Object.entries(DELIVERY_QUEUE_BY_CHANNEL) as [ChannelType, string][]).map(([type, name]) => [
-      type,
-      new Queue<SendDeliveryJob>(name, { connection: this.connection }),
-    ]),
-  );
+  private readonly queues: Map<ChannelType, Queue<SendDeliveryJob>>;
+
+  constructor(config: ConfigService<WorkerEnv, true>) {
+    // BullMQ Worker는 maxRetriesPerRequest: null 이 필수다.
+    this.connection = new Redis(config.get('VALKEY_URL', { infer: true }), {
+      maxRetriesPerRequest: null,
+    });
+
+    const entries = Object.entries(DELIVERY_QUEUE_BY_CHANNEL) as [ChannelType, string][];
+
+    this.queues = new Map(
+      entries.map(([type, name]) => [
+        type,
+        new Queue<SendDeliveryJob>(name, { connection: this.connection }),
+      ]),
+    );
+  }
 
   forChannel(type: ChannelType): Queue<SendDeliveryJob> {
     const queue = this.queues.get(type);

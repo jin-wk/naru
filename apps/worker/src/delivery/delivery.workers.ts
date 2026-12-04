@@ -4,8 +4,10 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DELIVERY_QUEUE_BY_CHANNEL, type SendDeliveryJob } from '@notifyhub/contracts';
 import { Worker } from 'bullmq';
+import type { WorkerEnv } from '../config/env.js';
 import { QueueService } from '../queue/queue.service.js';
 import { DeliveryProcessor } from './delivery.processor.js';
 
@@ -18,10 +20,11 @@ export class DeliveryWorkers implements OnApplicationBootstrap, OnModuleDestroy 
   constructor(
     private readonly queues: QueueService,
     private readonly processor: DeliveryProcessor,
+    private readonly config: ConfigService<WorkerEnv, true>,
   ) {}
 
   onApplicationBootstrap(): void {
-    const concurrency = Number(process.env.DELIVERY_CONCURRENCY ?? 5);
+    const concurrency = this.config.get('DELIVERY_CONCURRENCY', { infer: true });
 
     this.workers = Object.values(DELIVERY_QUEUE_BY_CHANNEL).map((queueName) => {
       const worker = new Worker<SendDeliveryJob>(queueName, (job) => this.processor.process(job), {

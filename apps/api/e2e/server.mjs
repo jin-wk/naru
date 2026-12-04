@@ -6,15 +6,11 @@
 import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '@notifyhub/database';
-import { loadRootEnv } from '@notifyhub/shared';
 import { AppModule } from '../dist/app.module.js';
 import { ClerkAuthGuard } from '../dist/auth/clerk-auth.guard.js';
 import { resolveTenant } from '../dist/auth/tenant.js';
 
-// main.ts와 같은 순서: import가 모두 평가된 뒤에 .env를 로드한다.
-loadRootEnv();
-
-const prisma = new PrismaService();
+let prisma;
 const fakeClerkGuard = {
   async canActivate(context) {
     const request = context.switchToHttp().getRequest();
@@ -35,6 +31,9 @@ const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
   .overrideGuard(ClerkAuthGuard)
   .useValue(fakeClerkGuard)
   .compile();
+
+// .env는 ConfigModule이 검증한 뒤 채우므로, Prisma 클라이언트는 DI에서 가져온다.
+prisma = moduleRef.get(PrismaService);
 
 const app = moduleRef.createNestApplication(new NodeAdapter());
 const port = Number(process.env.PORT ?? 3020);

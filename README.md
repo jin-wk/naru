@@ -213,6 +213,8 @@ pnpm db:migrate             # Prisma 마이그레이션
 pnpm dev                    # api(:3000) · worker(:3001) · web(:5173)
 ```
 
+API 문서(Swagger UI)는 `http://localhost:3000/docs`, OpenAPI JSON은 `/docs-json`에서 볼 수 있습니다. 요청 스키마는 `packages/contracts`의 zod 스키마에서 생성됩니다. `NODE_ENV=production`에서는 꺼지며 `SWAGGER_ENABLED=true|false`로 바꿀 수 있습니다.
+
 | 명령 | 설명 |
 |---|---|
 | `pnpm build` / `pnpm typecheck` | 전체 빌드 / 타입 검사 |
@@ -220,7 +222,7 @@ pnpm dev                    # api(:3000) · worker(:3001) · web(:5173)
 | `pnpm check` / `pnpm check:fix` | Biome 린트·포맷 검사 / 자동 수정 |
 | `pnpm infra:up` / `pnpm infra:down` | 로컬 인프라 시작 / 종료 |
 
-환경 변수는 `.env.example`을 참고하세요. API와 Worker는 부팅 시 루트 `.env`를 읽고, 이미 설정된 환경 변수가 있으면 그 값을 우선합니다.
+환경 변수는 `.env.example`을 참고하세요. API와 Worker는 `@nestjs/config`의 `ConfigModule`로 루트 `.env`를 읽고, 이미 설정된 환경 변수가 있으면 그 값을 우선합니다. 환경 변수는 부팅 시 zod 스키마(`apps/*/src/config/env.ts`)로 검증하며, 필수 값이 없거나 형식이 틀리면 앱이 뜨지 않습니다. 코드에서는 타입이 붙은 `ConfigService`를 주입받아 읽습니다.
 웹에서 쓰는 변수는 `PUBLIC_` 접두사만 브라우저에 노출됩니다.
 
 **Kiri 사용 시**: `export PATH="$HOME/.kiri/bin:$PATH"`와 `export DOCKER_HOST="unix://$HOME/.kiri/run/docker.sock"`을 설정하세요.

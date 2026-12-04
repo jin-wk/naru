@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type CreateMessageInput,
   createMessageSchema,
@@ -8,14 +9,18 @@ import {
 import { ApiKeyGuard } from '../auth/api-key.guard.js';
 import { CurrentApiKey } from '../auth/auth.decorators.js';
 import type { ApiKeyContext } from '../auth/auth.types.js';
+import { SECURITY } from '../swagger.js';
 import { MessageService } from './message.service.js';
 
+@ApiTags('Messages')
+@ApiBearerAuth(SECURITY.apiKey)
 @Controller('v1/messages')
 @UseGuards(ApiKeyGuard)
 export class MessageController {
   constructor(private readonly messages: MessageService) {}
 
   /** 저장만 하고 202로 응답한다. 실제 발송은 비동기로 처리된다. */
+  @ApiOperation({ summary: '메시지 발송 요청 (비동기, 202)' })
   @Post()
   @HttpCode(202)
   create(
@@ -25,6 +30,7 @@ export class MessageController {
     return this.messages.create(auth, body);
   }
 
+  @ApiOperation({ summary: '메시지 목록 (cursor 페이지네이션)' })
   @Get()
   list(
     @CurrentApiKey() auth: ApiKeyContext,
@@ -33,6 +39,7 @@ export class MessageController {
     return this.messages.list(auth, query);
   }
 
+  @ApiOperation({ summary: '메시지 상세 (Delivery와 시도 이력 포함)' })
   @Get(':messageId')
   get(@CurrentApiKey() auth: ApiKeyContext, @Param('messageId') messageId: string) {
     return this.messages.get(auth, messageId);

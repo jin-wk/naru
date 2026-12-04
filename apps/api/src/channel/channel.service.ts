@@ -1,9 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { type CreateChannelInput, ERROR_CODES } from '@notifyhub/contracts';
 import { Prisma, PrismaService } from '@notifyhub/database';
 import { CURRENT_KEY_VERSION, encryptJson } from '@notifyhub/shared';
 import { AppException } from '../common/app-exception.js';
 import { assertProjectInOrganization } from '../common/project.js';
+import type { ApiEnv } from '../config/env.js';
 
 const ALLOWED_WEBHOOK_HOSTS: Partial<Record<CreateChannelInput['type'], string[]>> = {
   SLACK: ['hooks.slack.com'],
@@ -23,7 +25,10 @@ const PUBLIC_FIELDS = {
 
 @Injectable()
 export class ChannelService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<ApiEnv, true>,
+  ) {}
 
   async create(organizationId: string, input: CreateChannelInput) {
     await assertProjectInOrganization(this.prisma, organizationId, input.projectId);
@@ -72,7 +77,7 @@ export class ChannelService {
       return;
     }
 
-    if (process.env.ALLOW_CUSTOM_WEBHOOK_HOSTS === 'true') {
+    if (this.config.get('ALLOW_CUSTOM_WEBHOOK_HOSTS', { infer: true })) {
       return;
     }
 

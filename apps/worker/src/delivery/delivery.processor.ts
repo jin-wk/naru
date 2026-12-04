@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { ChannelType, SendDeliveryJob } from '@notifyhub/contracts';
 import { type AttemptStatus, type Prisma, PrismaService } from '@notifyhub/database';
 import type { SendMessageResult } from '@notifyhub/provider-sdk';
 import { decryptJson } from '@notifyhub/shared';
 import type { Job } from 'bullmq';
+import type { WorkerEnv } from '../config/env.js';
 import { ProviderRegistry } from '../provider/provider.registry.js';
 import { refreshMessageStatus } from './message-status.js';
 
@@ -18,6 +20,7 @@ export class DeliveryProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly providers: ProviderRegistry,
+    private readonly config: ConfigService<WorkerEnv, true>,
   ) {}
 
   async process(job: Job<SendDeliveryJob>): Promise<void> {
@@ -91,7 +94,7 @@ export class DeliveryProcessor {
         config: (delivery.channel.config ?? {}) as Record<string, unknown>,
         to: delivery.recipient ? [delivery.recipient] : [],
         content: { subject: delivery.message.subject ?? undefined, text: delivery.message.body },
-        signal: AbortSignal.timeout(Number(process.env.SEND_TIMEOUT_MS ?? 10_000)),
+        signal: AbortSignal.timeout(this.config.get('SEND_TIMEOUT_MS', { infer: true })),
       });
     } catch (error) {
       return {
