@@ -7,7 +7,8 @@
 //   POST /<provider>/slow   15초 후 200 (타임아웃 검증)
 //   POST /<provider>/flaky/<N>/<아무 값>   같은 경로의 처음 N번은 500, 이후 200 (재시도 검증)
 //   POST /<provider>/hang/<N>/<아무 값>    같은 경로의 처음 N번은 15초 지연, 이후 200 (Worker 중단 검증)
-//   GET  /requests          지금까지 받은 요청 목록(JSON)
+//   POST /<provider>/redirect  302 (리다이렉트 미추적 검증)
+//   GET  /requests          지금까지 받은 요청 목록(JSON, 헤더 포함)
 import { createServer } from 'node:http';
 
 const received = [];
@@ -26,7 +27,12 @@ createServer((request, response) => {
   });
 
   request.on('end', () => {
-    received.push({ at: new Date().toISOString(), path: request.url, body: raw });
+    received.push({
+      at: new Date().toISOString(),
+      path: request.url,
+      headers: request.headers,
+      body: raw,
+    });
 
     const [, mode, argument] = request.url?.split('/').filter(Boolean) ?? [];
     const reply = (status, headers = {}, body = 'ok') => {
@@ -41,6 +47,8 @@ createServer((request, response) => {
         return reply(500, {}, 'internal');
       case '429':
         return reply(429, { 'retry-after': '2' }, 'rate_limited');
+      case 'redirect':
+        return reply(302, { location: '/webhook/ok/redirected' });
       case 'flaky': {
         const seen = received.filter((entry) => entry.path === request.url).length;
 

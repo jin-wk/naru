@@ -5,6 +5,7 @@ import {
   type AttemptStatus,
   type Prisma,
   PrismaService,
+  publishDeliveryWebhooks,
   refreshMessageStatus,
 } from '@notifyhub/database';
 import type { SendMessageResult } from '@notifyhub/provider-sdk';
@@ -265,7 +266,13 @@ export class DeliveryProcessor {
       },
     });
 
-    return count === 1 ? 'SENT' : null;
+    if (count === 0) {
+      return null;
+    }
+
+    await publishDeliveryWebhooks(tx, delivery.id, 'delivery.sent');
+
+    return 'SENT';
   }
 }
 

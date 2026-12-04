@@ -17,6 +17,8 @@ export const apiEnvSchema = z.object({
   NODE_ENV: emptyAsUndefined(z.string().optional()),
   SWAGGER_ENABLED: emptyAsUndefined(flag.optional()),
   ALLOW_CUSTOM_WEBHOOK_HOSTS: emptyAsUndefined(flag.default(false)),
+  // 로컬 개발용: Webhook의 http와 내부 주소를 허용한다. 운영에서는 켜지 않는다.
+  ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: emptyAsUndefined(flag.default(false)),
 });
 
 export type ApiEnv = z.output<typeof apiEnvSchema>;

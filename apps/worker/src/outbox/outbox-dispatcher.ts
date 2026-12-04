@@ -7,9 +7,12 @@ import {
 } from '@nestjs/common';
 import {
   buildDeliveryJobId,
+  buildWebhookJobId,
   type DeliveryEnqueuePayload,
   OUTBOX_EVENT_TYPES,
   SEND_JOB_NAME,
+  WEBHOOK_JOB_NAME,
+  type WebhookEnqueuePayload,
 } from '@notifyhub/contracts';
 import { type OutboxEvent, PrismaService } from '@notifyhub/database';
 import { QueueService } from '../queue/queue.service.js';
@@ -18,6 +21,12 @@ const BATCH_SIZE = 50;
 const POLL_INTERVAL_MS = 500;
 const MAX_PUBLISH_ATTEMPTS = 10;
 const STALE_PROCESSING_MS = 2 * 60_000;
+// 재시도는 DB 상태로 관리하므로 BullMQ 재시도는 쓰지 않는다.
+const JOB_OPTIONS = {
+  attempts: 1,
+  removeOnComplete: { age: 3600 },
+  removeOnFail: { age: 24 * 3600 },
+};
 
 /**
  * Transactional Outbox 소비자.
@@ -125,44 +134,71 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
 
   private async publish(event: OutboxEvent): Promise<void> {
     try {
-      if (event.type !== OUTBOX_EVENT_TYPES.deliveryEnqueue) {
-        throw new Error(`Unsupported outbox event type: ${event.type}`);
+      switch (event.type) {
+        case OUTBOX_EVENT_TYPES.deliveryEnqueue:
+          await this.publishDelivery(event);
+          break;
+        case OUTBOX_EVENT_TYPES.webhookDeliver:
+          await this.publishWebhook(event);
+          break;
+        default:
+          throw new Error(`Unsupported outbox event type: ${event.type}`);
       }
-
-      const payload = event.payload as DeliveryEnqueuePayload;
-
-      // 외부 호출(Valkey)은 DB 트랜잭션 밖에서 실행한다.
-      // jobId가 고정이라 이 이후에 죽어 재처리해도 같은 작업이 중복 등록되지 않는다.
-      await this.queues.forChannel(payload.channelType).add(
-        SEND_JOB_NAME,
-        { deliveryId: payload.deliveryId, organizationId: payload.organizationId },
-        {
-          jobId: buildDeliveryJobId(payload.deliveryId, payload.queueEpoch, payload.attemptCount),
-          attempts: 1,
-          removeOnComplete: { age: 3600 },
-          removeOnFail: { age: 24 * 3600 },
-        },
-      );
-
-      await this.prisma.$transaction([
-        this.prisma.outboxEvent.updateMany({
-          where: { id: event.id, status: 'PROCESSING' },
-          data: { status: 'PUBLISHED', publishedAt: new Date(), lockedAt: null, lockedBy: null },
-        }),
-        // Worker가 먼저 집어 가면 이미 SENDING 이상이다. 그 시도가 벌써 실패해 다음 재시도를
-        // 기다리는 중일 수도 있으므로 시도 횟수까지 같을 때만 QUEUED로 바꾼다.
-        this.prisma.delivery.updateMany({
-          where: {
-            id: payload.deliveryId,
-            status: { in: ['PENDING', 'RETRY_WAIT'] },
-            attemptCount: payload.attemptCount ?? 0,
-          },
-          data: { status: 'QUEUED' },
-        }),
-      ]);
     } catch (error) {
       await this.markFailed(event, error);
     }
+  }
+
+  private async publishDelivery(event: OutboxEvent): Promise<void> {
+    const payload = event.payload as DeliveryEnqueuePayload;
+
+    // 외부 호출(Valkey)은 DB 트랜잭션 밖에서 실행한다.
+    // jobId가 고정이라 이 이후에 죽어 재처리해도 같은 작업이 중복 등록되지 않는다.
+    await this.queues.forChannel(payload.channelType).add(
+      SEND_JOB_NAME,
+      { deliveryId: payload.deliveryId, organizationId: payload.organizationId },
+      {
+        ...JOB_OPTIONS,
+        jobId: buildDeliveryJobId(payload.deliveryId, payload.queueEpoch, payload.attemptCount),
+      },
+    );
+
+    await this.prisma.$transaction([
+      this.markPublished(event),
+      // Worker가 먼저 집어 가면 이미 SENDING 이상이다. 그 시도가 벌써 실패해 다음 재시도를
+      // 기다리는 중일 수도 있으므로 시도 횟수까지 같을 때만 QUEUED로 바꾼다.
+      this.prisma.delivery.updateMany({
+        where: {
+          id: payload.deliveryId,
+          status: { in: ['PENDING', 'RETRY_WAIT'] },
+          attemptCount: payload.attemptCount ?? 0,
+        },
+        data: { status: 'QUEUED' },
+      }),
+    ]);
+  }
+
+  /** Webhook 이벤트에는 QUEUED 상태가 없으므로 Outbox만 갱신한다. */
+  private async publishWebhook(event: OutboxEvent): Promise<void> {
+    const payload = event.payload as WebhookEnqueuePayload;
+
+    await this.queues.webhooks.add(
+      WEBHOOK_JOB_NAME,
+      { webhookEventId: payload.webhookEventId, organizationId: payload.organizationId },
+      {
+        ...JOB_OPTIONS,
+        jobId: buildWebhookJobId(payload.webhookEventId, payload.queueEpoch, payload.attemptCount),
+      },
+    );
+
+    await this.markPublished(event);
+  }
+
+  private markPublished(event: OutboxEvent) {
+    return this.prisma.outboxEvent.updateMany({
+      where: { id: event.id, status: 'PROCESSING' },
+      data: { status: 'PUBLISHED', publishedAt: new Date(), lockedAt: null, lockedBy: null },
+    });
   }
 
   private async markFailed(event: OutboxEvent, error: unknown): Promise<void> {

@@ -30,3 +30,4 @@ export class PrismaService extends PrismaClient {
 export function createPrismaClient(connectionString = process.env.DATABASE_URL): PrismaClient {
   return new PrismaClient({ adapter: createAdapter(connectionString) });
 }
+export * from './webhook-events.js';

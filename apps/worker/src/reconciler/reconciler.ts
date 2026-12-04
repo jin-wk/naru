@@ -15,6 +15,7 @@ import {
 import type { WorkerEnv } from '../config/env.js';
 import { applyFailure } from '../delivery/delivery-schedule.js';
 import { QueueService } from '../queue/queue.service.js';
+import { WebhookRecovery } from '../webhook/webhook-recovery.js';
 
 const BATCH_SIZE = 100;
 const PUBLISHED_RETENTION_MS = 7 * 24 * 60 * 60_000;
@@ -39,13 +40,19 @@ export class Reconciler implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly queues: QueueService,
     private readonly config: ConfigService<WorkerEnv, true>,
+    private readonly webhooks: WebhookRecovery,
   ) {
-    const sendTimeout = config.get('SEND_TIMEOUT_MS', { infer: true });
+    const sendTimeout = Math.max(
+      config.get('SEND_TIMEOUT_MS', { infer: true }),
+      config.get('WEBHOOK_TIMEOUT_MS', { infer: true }),
+    );
     const sendingStale = config.get('SENDING_STALE_MS', { infer: true });
 
     // 아직 발송 중인 작업을 회수하면 중복 발송이 되므로 설정 오류는 부팅에서 막는다.
     if (sendingStale <= sendTimeout) {
-      throw new Error('SENDING_STALE_MS must be greater than SEND_TIMEOUT_MS');
+      throw new Error(
+        'SENDING_STALE_MS must be greater than SEND_TIMEOUT_MS and WEBHOOK_TIMEOUT_MS',
+      );
     }
   }
 
@@ -77,6 +84,8 @@ export class Reconciler implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       await this.recoverStuckSending();
       await this.republishLost();
+      await this.webhooks.recoverStuckSending();
+      await this.webhooks.republishLost();
       await this.purgePublishedEvents();
       await this.purgeExpiredKeys();
     } catch (error) {

@@ -5,6 +5,7 @@ export const QUEUE_NAMES = {
   deliverySlack: 'delivery.slack',
   deliveryDiscord: 'delivery.discord',
   deliveryTelegram: 'delivery.telegram',
+  webhook: 'webhook',
 } as const;
 
 /** Provider별로 큐를 분리해 한 Provider의 장애가 다른 Provider를 막지 않게 한다. */
@@ -16,9 +17,11 @@ export const DELIVERY_QUEUE_BY_CHANNEL: Record<ChannelType, string> = {
 };
 
 export const SEND_JOB_NAME = 'send';
+export const WEBHOOK_JOB_NAME = 'deliver';
 
 export const OUTBOX_EVENT_TYPES = {
   deliveryEnqueue: 'DELIVERY_ENQUEUE',
+  webhookDeliver: 'WEBHOOK_DELIVER',
 } as const;
 
 /** 큐 payload는 식별자만 담는다. 본문과 자격 증명은 항상 DB에서 읽는다. */
@@ -49,4 +52,24 @@ export function buildDeliveryJobId(
   attemptCount = 0,
 ): string {
   return `${deliveryId}-${queueEpoch}-${attemptCount}`;
+}
+
+export interface DeliverWebhookJob {
+  webhookEventId: string;
+  organizationId: string;
+}
+
+export type WebhookEnqueuePayload = {
+  webhookEventId: string;
+  organizationId: string;
+  queueEpoch: number;
+  attemptCount: number;
+};
+
+export function buildWebhookJobId(
+  webhookEventId: string,
+  queueEpoch: number,
+  attemptCount: number,
+): string {
+  return `${webhookEventId}-${queueEpoch}-${attemptCount}`;
 }

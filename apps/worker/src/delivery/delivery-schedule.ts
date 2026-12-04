@@ -1,4 +1,4 @@
-import { createEnqueueEvent, type Prisma } from '@notifyhub/database';
+import { createEnqueueEvent, type Prisma, publishDeliveryWebhooks } from '@notifyhub/database';
 import { computeRetryDelayMs } from '@notifyhub/shared';
 
 export interface ScheduledDelivery {
@@ -58,6 +58,9 @@ export async function applyFailure(
 
   if (nextAttemptAt) {
     await createEnqueueEvent(tx, delivery, nextAttemptAt);
+  } else {
+    // 최종 실패만 알린다. 자동 재시도 중에는 보내지 않는다.
+    await publishDeliveryWebhooks(tx, delivery.id, 'delivery.failed');
   }
 
   return status;

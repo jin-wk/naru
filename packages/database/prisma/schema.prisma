@@ -78,6 +78,7 @@ enum OutboxStatus {
 
 enum WebhookEventStatus {
   PENDING
+  SENDING
   DELIVERED
   RETRY_WAIT
   FAILED
@@ -313,15 +314,17 @@ model OutboxEvent {
 // ───────── Webhook (고객 전달용) ─────────
 
 model WebhookEndpoint {
-  id             String   @id @default(cuid())
-  organizationId String   @map("organization_id")
-  projectId      String   @map("project_id")
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  projectId      String    @map("project_id")
   url            String
-  secretEnc      Bytes    @map("secret_enc") // HMAC 서명용, 암호화 저장
-  keyVersion     Int      @default(1) @map("key_version")
+  secretEnc      Bytes     @map("secret_enc") // HMAC 서명용, 암호화 저장
+  keyVersion     Int       @default(1) @map("key_version")
   events         String[] // ["delivery.sent", "delivery.failed", ...]
-  enabled        Boolean  @default(true)
-  createdAt      DateTime @default(now()) @map("created_at")
+  enabled        Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at") // 이력을 남기기 위한 soft delete
 
   project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   events_ WebhookEvent[]
@@ -339,6 +342,10 @@ model WebhookEvent {
   status         WebhookEventStatus @default(PENDING)
   attemptCount   Int                @default(0) @map("attempt_count")
   nextAttemptAt  DateTime?          @map("next_attempt_at")
+  lockedAt       DateTime?          @map("locked_at") // SENDING 진입 시각 (Reconciler 타임아웃 기준)
+  queueEpoch     Int                @default(0) @map("queue_epoch") // 수동 재전송마다 증가
+  retryFloor     Int                @default(0) @map("retry_floor") // 마지막 수동 재전송 시점의 attemptCount
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at")
   lastStatusCode Int?               @map("last_status_code")
   lastError      String?            @map("last_error")
   createdAt      DateTime           @default(now()) @map("created_at")

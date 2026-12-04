@@ -12,10 +12,16 @@ import { createWriteStream, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { buildDeliveryJobId, DELIVERY_QUEUE_BY_CHANNEL, SEND_JOB_NAME } from '@notifyhub/contracts';
+import {
+  buildDeliveryJobId,
+  DELIVERY_QUEUE_BY_CHANNEL,
+  QUEUE_NAMES,
+  SEND_JOB_NAME,
+} from '@notifyhub/contracts';
 import { createPrismaClient } from '@notifyhub/database';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
+import { webhookScenarios } from './webhooks.mjs';
 
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e';
@@ -26,6 +32,7 @@ assert.match(new URL(DATABASE_URL).pathname, /_e2e$/, 'E2E_DATABASE_URL must end
 assert.match(new URL(VALKEY_URL).pathname, /^\/[1-9]\d*$/, 'E2E_VALKEY_URL must use a non-zero db');
 
 const SINK = 'http://localhost:4020';
+const STRICT_API = 'http://localhost:3043';
 const API = 'http://localhost:3040';
 const USER = 'e2e-reliability';
 const root = resolve(import.meta.dirname, '../..');
@@ -41,6 +48,8 @@ const sharedEnv = {
   SLACK_API_BASE_URL: '',
   DISCORD_API_BASE_URL: '',
   TELEGRAM_API_BASE_URL: '',
+  // sink가 localhost의 http라서 허용한다. 차단 동작은 이 값을 끈 프로세스로 따로 확인한다.
+  ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: 'true',
 };
 const workerEnv = {
   ...sharedEnv,
@@ -51,6 +60,10 @@ const workerEnv = {
   RECONCILE_INTERVAL_MS: '500',
   SENDING_STALE_MS: '4000',
   QUEUED_STALE_MS: '3000',
+  WEBHOOK_TIMEOUT_MS: '2000',
+  WEBHOOK_MAX_ATTEMPTS: '3',
+  WEBHOOK_RETRY_BASE_MS: '300',
+  WEBHOOK_RETRY_MAX_MS: '600',
   CIRCUIT_FAILURE_THRESHOLD: '5',
   CIRCUIT_OPEN_MS: '1000',
   CIRCUIT_MAX_DEFER_MS: '2000',
@@ -106,8 +119,20 @@ async function startWorker(overrides = {}, port = '3041') {
   return worker;
 }
 
-async function request(path, { token, body, headers = {}, method } = {}) {
-  const response = await fetch(API + path, {
+/** 내부 주소 허용을 끈 API를 하나 더 띄운다. */
+async function startStrictApi() {
+  const child = start('api-strict', 'tests', 'e2e/api-server.mjs', {
+    ...sharedEnv,
+    PORT: '3043',
+    ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: 'false',
+  });
+  await up(`${STRICT_API}/health`);
+
+  return { child, url: STRICT_API };
+}
+
+async function request(path, { token, body, headers = {}, method, base = API } = {}) {
+  const response = await fetch(base + path, {
     method: method ?? (body ? 'POST' : 'GET'),
     headers: {
       'content-type': 'application/json',
@@ -117,7 +142,9 @@ async function request(path, { token, body, headers = {}, method } = {}) {
     body: body && JSON.stringify(body),
   });
 
-  return { status: response.status, body: await response.json() };
+  const text = await response.text();
+
+  return { status: response.status, body: text ? JSON.parse(text) : null };
 }
 
 async function call(path, options) {
@@ -134,6 +161,7 @@ const sinkRequests = async (path) =>
 const prisma = createPrismaClient(DATABASE_URL);
 const redis = new Redis(VALKEY_URL, { maxRetriesPerRequest: null });
 const slackQueue = new Queue(DELIVERY_QUEUE_BY_CHANNEL.SLACK, { connection: redis });
+const webhookQueue = new Queue(QUEUE_NAMES.webhook, { connection: redis });
 
 let project;
 let apiKey;
@@ -335,6 +363,21 @@ async function scenarios() {
   await stop(worker);
   worker = await circuitScenarios();
   await rateLimitScenario();
+  await stop(worker);
+  await webhookScenarios({
+    sink: SINK,
+    prisma,
+    redis,
+    webhookQueue,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
+    startStrictApi,
+    sinkRequests,
+  });
 
   const unfinished = await prisma.delivery.count({
     where: { status: { notIn: ['SENT', 'FAILED'] } },
@@ -342,7 +385,11 @@ async function scenarios() {
   assert.equal(unfinished, 0);
   check('all deliveries', 'terminal');
 
-  await stop(worker);
+  const openWebhooks = await prisma.webhookEvent.count({
+    where: { status: { notIn: ['DELIVERED', 'FAILED'] } },
+  });
+  assert.equal(openWebhooks, 0);
+  check('all webhook events', 'terminal');
 }
 
 const postMessage = (body, key, token = apiKey) =>
@@ -612,6 +659,7 @@ try {
 } finally {
   await Promise.all([...children].map((child) => stop(child, 'SIGKILL')));
   await slackQueue.close();
+  await webhookQueue.close();
   redis.disconnect();
   await prisma.$disconnect();
 }

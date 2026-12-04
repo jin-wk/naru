@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import {
   type ChannelType,
   DELIVERY_QUEUE_BY_CHANNEL,
+  type DeliverWebhookJob,
+  QUEUE_NAMES,
   type SendDeliveryJob,
 } from '@notifyhub/contracts';
 import { Queue } from 'bullmq';
@@ -12,6 +14,7 @@ import type { WorkerEnv } from '../config/env.js';
 @Injectable()
 export class QueueService implements OnApplicationShutdown {
   readonly connection: Redis;
+  readonly webhooks: Queue<DeliverWebhookJob>;
 
   private readonly queues: Map<ChannelType, Queue<SendDeliveryJob>>;
 
@@ -29,6 +32,9 @@ export class QueueService implements OnApplicationShutdown {
         new Queue<SendDeliveryJob>(name, { connection: this.connection }),
       ]),
     );
+    this.webhooks = new Queue<DeliverWebhookJob>(QUEUE_NAMES.webhook, {
+      connection: this.connection,
+    });
   }
 
   forChannel(type: ChannelType): Queue<SendDeliveryJob> {
@@ -42,7 +48,7 @@ export class QueueService implements OnApplicationShutdown {
   }
 
   async onApplicationShutdown(): Promise<void> {
-    await Promise.all([...this.queues.values()].map((queue) => queue.close()));
+    await Promise.all([...this.queues.values(), this.webhooks].map((queue) => queue.close()));
 
     this.connection.disconnect();
   }

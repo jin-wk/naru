@@ -7,6 +7,7 @@ import { DeliveryModule } from './delivery/delivery.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
 import { QueueModule } from './queue/queue.module.js';
 import { ReconcilerModule } from './reconciler/reconciler.module.js';
+import { WebhookModule } from './webhook/webhook.module.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { ReconcilerModule } from './reconciler/reconciler.module.js';
     OutboxModule,
     DeliveryModule,
     ReconcilerModule,
+    WebhookModule,
   ],
 })
 export class WorkerModule {}

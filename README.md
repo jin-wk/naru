@@ -3,7 +3,7 @@
 Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Gateway SaaS**입니다.
 개발자는 REST API로 메시지를 보내고, 비즈니스 사용자는 웹 대시보드에서 채널·템플릿·발송 내역을 관리합니다.
 
-> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability)는 Webhook만 남았습니다.
+> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability) 완료.
 > 이 README는 구현된 것과 설계만 된 것을 구분해서 적습니다. 아래 표기를 참고하세요.
 > ✅ 구현·검증됨 · 📐 설계 완료, 구현 예정
 
@@ -163,7 +163,7 @@ tests/
 
 | 인증 | 엔드포인트 |
 |---|---|
-| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels` |
+| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `/v1/webhooks`(아래 Phase 3) |
 | API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry` |
 
 Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker도 Phase 2에는 없었습니다.
@@ -185,14 +185,14 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
 
-단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이. 총 30건.
+단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어. 총 37건.
 
 **아직 검증하지 못한 것**
 - 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
 - Clerk 보호 엔드포인트(`/v1/projects` 등)의 실제 Clerk 토큰 경로. Clerk 가드는 Phase 1에서 로그인과 `/v1/me`로 확인했고, 이번 E2E에서는 가짜 가드를 썼습니다.
 - Worker 다중 인스턴스 동시 실행은 Rate Limit 합산만 확인했습니다. Valkey 유실과 Worker 강제 종료는 아래 Phase 3의 장애 주입 검증에서 다룹니다.
 
-## 현재 구현된 것 (Phase 3 진행 중: 재시도·복구·Idempotency·발송 제어)
+## 현재 구현된 것 (Phase 3: 재시도·복구·Idempotency·발송 제어·Webhook)
 
 | 영역 | 내용 |
 |---|---|
@@ -211,6 +211,38 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 - 지연된 작업도 다시 꺼낼 때 큐의 발송 한도를 소비합니다. 죽은 채널에 작업이 많이 쌓이면 같은 Provider의 다른 발송이 느려질 수 있습니다.
 - 죽은 채널의 Delivery는 시험 발송 때만 시도 횟수를 쓰므로, 쌓인 작업이 많을수록 `FAILED`가 되기까지 오래 걸립니다.
 - 차단 중인 Delivery는 API에서 `QUEUED`(또는 `RETRY_WAIT`)로 보입니다.
+
+### 고객 Webhook
+
+프로젝트에 URL을 등록하면 발송 결과를 `POST`로 알립니다. 대시보드(Clerk) 인증을 사용합니다.
+
+| 엔드포인트 | 설명 |
+|---|---|
+| `POST /v1/webhooks` | 등록(`projectId`, `url`, `events`). 서명 secret은 이 응답에서만 반환 |
+| `GET /v1/webhooks?projectId=` | 목록 |
+| `DELETE /v1/webhooks/:id` | 삭제(soft delete, 이력 유지) |
+| `GET /v1/webhooks/:id/events` | 전달 이력(커서 페이지네이션) |
+| `POST /v1/webhooks/events/:eventId/redeliver` | 최종 실패한 이벤트 재전송 |
+
+- 이벤트는 `delivery.sent`, `delivery.failed`(최종 실패만)이며 본문과 수신자는 담지 않습니다. 형식: `{ id, type, createdAt, data: { messageId, deliveryId, channelId, channelType, attemptCount, errorCode } }`
+- Delivery 상태 전이와 같은 트랜잭션에서 이벤트와 Outbox를 기록하고, 별도의 `webhook` 큐에서 전달합니다.
+- 2xx만 성공입니다. 10초 타임아웃, 총 8회, 30초부터 두 배씩(최대 32분) 재시도합니다. 리다이렉트는 따라가지 않습니다.
+- 전달은 at-least-once이고 순서를 보장하지 않습니다. 수신 측은 `id`로 중복을 걸러야 합니다.
+- **SSRF 방어**: https만 허용하고, 연결 직전의 DNS 조회에서 모든 주소를 검사해 내부망·루프백·링크 로컬이면 접속하지 않습니다. 로컬에서 `http://localhost`로 받으려면 `ALLOW_PRIVATE_WEBHOOK_ENDPOINTS=true`를 설정합니다.
+
+서명 검증(수신 서버):
+
+```ts
+const timestamp = req.headers['x-notifyhub-timestamp'];
+const signature = req.headers['x-notifyhub-signature'];
+const expected = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
+const valid =
+  Math.abs(Date.now() / 1000 - Number(timestamp)) < 300 &&
+  signature.length === expected.length &&
+  timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+```
+
+한계: 시도별 이력 테이블 없이 마지막 상태 코드와 오류만 남깁니다. `webhook` 큐를 모든 고객이 공유하므로 느린 수신 서버가 다른 고객의 알림을 늦출 수 있습니다. 계속 실패하는 엔드포인트의 자동 비활성화와 secret 교체는 아직 없습니다.
 
 발송은 at-least-once입니다. Worker가 Provider에 전달한 직후 결과를 저장하기 전에 죽으면 재시도가 중복 발송이 될 수 있습니다. Email(Resend)은 `Idempotency-Key`로 막지만 Slack, Discord, Telegram은 막을 수 없습니다.
 
@@ -236,8 +268,11 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 | 3회 연속 실패(차단 임계값을 3으로 설정) | 차단 중 해당 채널 요청 0건, 시도 횟수 불변, 다른 채널은 정상 발송 |
 | 차단 시간 경과 | 시험 발송 성공 시 쌓인 작업까지 `COMPLETED` / 실패 시 다시 차단 |
 | Worker 2대, Discord 한도 초당 2건에 8건 | 발송에 약 3초(합산 한도 준수) |
-
-Phase 3의 남은 작업: Webhook.
+| Webhook: 성공·최종 실패 알림 | 서명 검증 통과, 구독한 이벤트만 수신, 자동 재시도 중에는 미발송 |
+| Webhook 수신 서버 장애 | 재시도 후 성공 / 소진 시 `FAILED`, 재전송 동시 2건 중 1건만 적용 |
+| Webhook 전달 중 Worker `SIGKILL`, 대기 중 Valkey 비우기 | 회수·재등록 후 `DELIVERED` |
+| 삭제한 엔드포인트 / 다른 조직 | 대기 이벤트 폐기 / 404 |
+| 리다이렉트, 내부 주소 URL | 따라가지 않음 / 전송 시 차단, 등록 시 400 |
 
 ## 로드맵
 
@@ -245,7 +280,7 @@ Phase 3의 남은 작업: Webhook.
 |---|---|---|
 | 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
-| 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker(완료), Webhook | 🚧 |
+| 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
 | 4. Dashboard | 조직·채널·템플릿 관리, 발송 이력·타임라인, 사용량 통계 | 📐 |
 | 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
 

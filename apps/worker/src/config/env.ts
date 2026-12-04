@@ -30,6 +30,19 @@ export const workerEnvSchema = z.object({
   CIRCUIT_FAILURE_THRESHOLD: positiveInt(5),
   CIRCUIT_OPEN_MS: positiveInt(30_000),
   CIRCUIT_MAX_DEFER_MS: positiveInt(5 * 60_000),
+  // 고객 Webhook. 총 시도 횟수와 지수 백오프(base * 2^(n-1), 최대 max)
+  WEBHOOK_CONCURRENCY: positiveInt(5),
+  WEBHOOK_TIMEOUT_MS: positiveInt(10_000),
+  WEBHOOK_MAX_ATTEMPTS: positiveInt(8),
+  WEBHOOK_RETRY_BASE_MS: positiveInt(30_000),
+  WEBHOOK_RETRY_MAX_MS: positiveInt(32 * 60_000),
+  // 로컬 개발용: Webhook의 http와 내부 주소를 허용한다. 운영에서는 켜지 않는다.
+  ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: emptyAsUndefined(
+    z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+  ),
   // Reconciler. SENDING_STALE_MS는 SEND_TIMEOUT_MS보다 커야 한다.
   RECONCILE_INTERVAL_MS: positiveInt(15_000),
   SENDING_STALE_MS: positiveInt(60_000),
