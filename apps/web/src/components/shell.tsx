@@ -1,4 +1,11 @@
-import { SignedIn, SignedOut, SignInButton, UserButton, useAuth } from '@clerk/clerk-react';
+import {
+  SignedIn,
+  SignedOut,
+  SignInButton,
+  UserButton,
+  useAuth,
+  useUser,
+} from '@clerk/clerk-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -17,6 +24,7 @@ import {
   WebhookIcon,
 } from './icons';
 import { Landing } from './landing';
+import { OrganizationSettings } from './organization-settings';
 import { Select } from './select';
 import { Button } from './ui';
 
@@ -122,6 +130,14 @@ function Sidebar() {
   const navigate = useNavigate();
   const projects = useProjects();
   const me = useMe();
+  const { user } = useUser();
+  const [settings, setSettings] = useState(false);
+  // 사용자 이름(없으면 이메일), 이름이 있을 때만 이메일, 그리고 조직과 역할을 보여 준다.
+  const email = user?.primaryEmailAddress?.emailAddress;
+  const name = user?.fullName || user?.username || undefined;
+  const orgLabel = me.data
+    ? `${me.data.organization.name} · ${ROLES[me.data.role] ?? me.data.role}`
+    : undefined;
 
   return (
     <aside className="flex flex-col gap-4 border-line bg-canvas p-4 max-md:border-b md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-r">
@@ -188,13 +204,30 @@ function Sidebar() {
 
       <div className="mt-auto hidden items-center gap-3 border-t border-line pt-4 md:flex">
         <UserButton />
-        {me.data && (
-          <div className="min-w-0 text-sm">
-            <p className="truncate font-medium">{me.data.organization.name}</p>
-            <p className="text-xs text-muted">{ROLES[me.data.role] ?? me.data.role}</p>
-          </div>
+        {(name || email) && (
+          <button
+            type="button"
+            title="조직 설정"
+            onClick={() => setSettings(true)}
+            className="min-w-0 flex-1 rounded-md px-1 py-0.5 text-left text-sm hover:bg-raised"
+          >
+            <span className="block truncate font-medium" title={name ?? email}>
+              {name ?? email}
+            </span>
+            {name && email && (
+              <span className="block truncate text-xs text-muted" title={email}>
+                {email}
+              </span>
+            )}
+            {orgLabel && (
+              <span className="block truncate text-xs text-muted" title={orgLabel}>
+                {orgLabel}
+              </span>
+            )}
+          </button>
         )}
       </div>
+      {settings && <OrganizationSettings onClose={() => setSettings(false)} />}
     </aside>
   );
 }

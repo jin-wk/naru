@@ -27,7 +27,7 @@ export async function resolveTenant(prisma: PrismaService, userId: string): Prom
       return toContext(userId, raced);
     }
 
-    const organization = await tx.organization.create({ data: { name: 'Personal' } });
+    const organization = await tx.organization.create({ data: { name: '개인' } });
     const member = await tx.organizationMember.create({
       data: { organizationId: organization.id, clerkUserId: userId, role: 'OWNER' },
     });

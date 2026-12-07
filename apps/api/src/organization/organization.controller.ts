@@ -1,5 +1,6 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { type UpdateOrganizationInput, updateOrganizationSchema } from '@notifyhub/contracts';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
@@ -17,5 +18,14 @@ export class OrganizationController {
   @Get('me')
   me(@CurrentTenant() tenant: TenantContext) {
     return this.organizations.getMe(tenant);
+  }
+
+  @ApiOperation({ summary: '조직 이름 변경 (소유자·관리자)' })
+  @Patch('organization')
+  rename(
+    @CurrentTenant() tenant: TenantContext,
+    @Body({ schema: updateOrganizationSchema }) body: UpdateOrganizationInput,
+  ) {
+    return this.organizations.rename(tenant, body);
   }
 }

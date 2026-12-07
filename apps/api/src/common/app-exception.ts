@@ -15,6 +15,10 @@ export class AppException extends HttpException {
     return new AppException(ERROR_CODES.UNAUTHORIZED, message, HttpStatus.UNAUTHORIZED);
   }
 
+  static forbidden(message: string): AppException {
+    return new AppException(ERROR_CODES.FORBIDDEN, message, HttpStatus.FORBIDDEN);
+  }
+
   static notFound(message: string): AppException {
     return new AppException(ERROR_CODES.NOT_FOUND, message, HttpStatus.NOT_FOUND);
   }

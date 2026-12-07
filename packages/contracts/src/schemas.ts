@@ -5,6 +5,9 @@ const name = z.string().trim().min(1).max(100);
 export const createProjectSchema = z.object({ name });
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 
+export const updateOrganizationSchema = z.object({ name });
+export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
+
 export const createApiKeySchema = z.object({
   name,
   expiresAt: z.iso.datetime().optional(),
