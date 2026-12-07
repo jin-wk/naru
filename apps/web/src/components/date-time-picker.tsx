@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { BackIcon, CalendarIcon, NextIcon } from './icons';
+import { Select } from './select';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -346,17 +347,12 @@ function TimeSelect({
   onChange: (value: number) => void;
 }) {
   return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(event) => onChange(Number(event.target.value))}
-      className="rounded-md border border-line bg-surface px-2 py-1.5 text-sm tabular-nums"
-    >
-      {values.map((item) => (
-        <option key={item} value={item}>
-          {pad(item)}
-        </option>
-      ))}
-    </select>
+    <Select
+      label={label}
+      compact
+      value={String(value)}
+      onChange={(next) => onChange(Number(next))}
+      options={values.map((item) => ({ value: String(item), label: pad(item) }))}
+    />
   );
 }

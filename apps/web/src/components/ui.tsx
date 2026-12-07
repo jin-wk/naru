@@ -41,8 +41,8 @@ export const compactControlClass = `w-auto ${inputClass}`;
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: 입력 요소는 children으로 감싼다
-    <label className="block space-y-1.5">
-      <span className="text-sm font-medium">{label}</span>
+    <label className="block space-y-2.5">
+      <span className="block text-sm font-medium">{label}</span>
       {children}
     </label>
   );

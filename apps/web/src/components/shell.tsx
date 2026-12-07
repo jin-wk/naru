@@ -17,6 +17,7 @@ import {
   WebhookIcon,
 } from './icons';
 import { Landing } from './landing';
+import { Select } from './select';
 import { Button } from './ui';
 
 const hasClerk = Boolean(import.meta.env.PUBLIC_CLERK_PUBLISHABLE_KEY);
@@ -133,27 +134,25 @@ function Sidebar() {
         </span>
       </div>
 
-      <label className="block space-y-1.5">
+      <div className="block space-y-1.5">
         <span className="text-xs text-muted">프로젝트</span>
-        <select
-          className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm"
+        <Select
+          label="프로젝트"
           value={projectId ?? ''}
-          onChange={(event) => {
-            const selected = event.target.value;
-
+          onChange={(selected) => {
             void (selected
               ? navigate({ to: '/projects/$projectId', params: { projectId: selected } })
               : navigate({ to: '/' }));
           }}
-        >
-          <option value="">선택하세요</option>
-          {projects.data?.data.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={[
+            { value: '', label: '선택하세요' },
+            ...(projects.data?.data.map((project) => ({
+              value: project.id,
+              label: project.name,
+            })) ?? []),
+          ]}
+        />
+      </div>
 
       {/* 좁은 화면에서는 메뉴가 여러 줄로 쌓이지 않고 한 줄에서 옆으로 넘긴다. */}
       <nav

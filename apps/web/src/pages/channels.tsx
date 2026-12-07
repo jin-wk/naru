@@ -9,10 +9,10 @@ import {
   useCredentialMode,
 } from '../components/channel-fields';
 import { CHANNEL_NAMES, ChannelIcon, PlusIcon } from '../components/icons';
+import { Select } from '../components/select';
 import {
   Badge,
   Button,
-  controlClass,
   EmptyState,
   ErrorMessage,
   Field,
@@ -207,21 +207,15 @@ function CreateChannel({ projectId, onClose }: { projectId: string; onClose: () 
         }}
       >
         <Field label="타입">
-          <select
-            className={controlClass}
+          <Select
             value={type}
-            onChange={(event) => {
-              setType(event.target.value as ChannelType);
+            onChange={(next) => {
+              setType(next as ChannelType);
               setMode('webhook');
               create.reset();
             }}
-          >
-            {TYPES.map((value) => (
-              <option key={value} value={value}>
-                {CHANNEL_NAMES[value]}
-              </option>
-            ))}
-          </select>
+            options={TYPES.map((value) => ({ value, label: CHANNEL_NAMES[value] }))}
+          />
         </Field>
         <TextField label="이름" name="name" required maxLength={100} />
         <CredentialFields type={type} mode={mode} onModeChange={setMode} />

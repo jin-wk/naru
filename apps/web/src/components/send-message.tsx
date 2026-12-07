@@ -8,6 +8,7 @@ import { messagesPath, queryKeys, useChannels, useTemplates } from '../lib/queri
 import type { Channel, Message, Template } from '../lib/types';
 import { DateTimePicker, toLocalInput } from './date-time-picker';
 import { CHANNEL_NAMES, ChannelIcon, SendIcon } from './icons';
+import { Select } from './select';
 import { readVariables, TemplatePreview, useVariables, VariableFields } from './template-fields';
 import {
   Button,
@@ -187,18 +188,15 @@ export function SendMessage({
           </fieldset>
           {Boolean(templates.data?.data.length) && (
             <Field label="템플릿">
-              <select
-                className={controlClass}
+              <Select
                 value={template ? templateId : ''}
-                onChange={(event) => setTemplateId(event.target.value)}
-              >
-                <option value="">사용하지 않음</option>
-                {templates.data?.data.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setTemplateId}
+                options={[
+                  { value: '', label: '사용하지 않음' },
+                  ...(templates.data?.data.map((item) => ({ value: item.id, label: item.name })) ??
+                    []),
+                ]}
+              />
             </Field>
           )}
           <ErrorMessage error={templates.error} />

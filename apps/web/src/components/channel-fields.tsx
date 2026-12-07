@@ -1,7 +1,8 @@
 import type { ChannelType } from '@notifyhub/contracts';
 import { useState } from 'react';
 import type { Channel } from '../lib/types';
-import { controlClass, Field, TextField } from './ui';
+import { Select } from './select';
+import { Field, TextField } from './ui';
 
 export type CredentialMode = 'webhook' | 'bot';
 
@@ -48,14 +49,14 @@ export function CredentialFields({
     <>
       {supportsWebhook(type) && (
         <Field label="연결 방식">
-          <select
-            className={controlClass}
+          <Select
             value={mode}
-            onChange={(event) => onModeChange(event.target.value as CredentialMode)}
-          >
-            <option value="webhook">Webhook URL</option>
-            <option value="bot">Bot Token</option>
-          </select>
+            onChange={(next) => onModeChange(next as CredentialMode)}
+            options={[
+              { value: 'webhook', label: 'Webhook URL' },
+              { value: 'bot', label: 'Bot Token' },
+            ]}
+          />
         </Field>
       )}
       {type === 'EMAIL' && <TextField label="Resend API Key" name="apiKey" {...secret} />}

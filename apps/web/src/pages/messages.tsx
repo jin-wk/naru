@@ -1,11 +1,11 @@
 import { Link, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { SendIcon } from '../components/icons';
+import { Select } from '../components/select';
 import { SendMessage } from '../components/send-message';
 import { MessageStatusBadge, RouteChips } from '../components/status';
 import {
   Button,
-  compactControlClass,
   controlClass,
   EmptyState,
   ErrorMessage,
@@ -76,19 +76,19 @@ function Filters({
         value={filters.state ?? ''}
         onChange={(state) => onChange({ ...filters, state: state || undefined })}
       />
-      <select
-        aria-label="채널"
-        className={compactControlClass}
+      <Select
+        label="채널"
+        compact
         value={filters.channelId ?? ''}
-        onChange={(event) => onChange({ ...filters, channelId: event.target.value || undefined })}
-      >
-        <option value="">모든 채널</option>
-        {channels.data?.data.map((channel) => (
-          <option key={channel.id} value={channel.id}>
-            {channelLabel(channel.name)}
-          </option>
-        ))}
-      </select>
+        onChange={(channelId) => onChange({ ...filters, channelId: channelId || undefined })}
+        options={[
+          { value: '', label: '모든 채널' },
+          ...(channels.data?.data.map((channel) => ({
+            value: channel.id,
+            label: channelLabel(channel.name),
+          })) ?? []),
+        ]}
+      />
       <form
         className="flex min-w-56 flex-1 gap-2"
         onSubmit={(event) => {

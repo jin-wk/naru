@@ -17,6 +17,7 @@ import {
   recipientPlaceholder,
   sendsToChannel,
 } from './recipient-notice';
+import { Select } from './select';
 import { readable } from './send-message';
 import { TemplatePreview } from './template-fields';
 import {
@@ -209,32 +210,27 @@ export function CampaignForm({
             onChange={(event) => setName(event.target.value)}
           />
           <Field label="보낼 채널">
-            <select
-              className={controlClass}
+            <Select
               value={channel?.id ?? ''}
-              onChange={(event) => setChannelId(event.target.value)}
-            >
-              {usable.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {CHANNEL_NAMES[item.type]}
-                </option>
-              ))}
-            </select>
+              onChange={setChannelId}
+              options={usable.map((item) => ({
+                value: item.id,
+                label: item.name,
+                badge: CHANNEL_NAMES[item.type],
+              }))}
+            />
           </Field>
           {Boolean(templates.data?.data.length) && (
             <Field label="템플릿">
-              <select
-                className={controlClass}
+              <Select
                 value={template ? templateId : ''}
-                onChange={(event) => setTemplateId(event.target.value)}
-              >
-                <option value="">사용하지 않음</option>
-                {templates.data?.data.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setTemplateId}
+                options={[
+                  { value: '', label: '사용하지 않음' },
+                  ...(templates.data?.data.map((item) => ({ value: item.id, label: item.name })) ??
+                    []),
+                ]}
+              />
             </Field>
           )}
           {template ? (
@@ -302,31 +298,24 @@ export function CampaignForm({
           <fieldset className="space-y-3 border-t border-line pt-4">
             <legend className="mb-1 text-sm font-medium">언제 보낼까요</legend>
             <div className="flex flex-wrap gap-2">
-              <select
-                aria-label="주기"
-                className={`${controlClass} w-auto`}
+              <Select
+                label="주기"
+                compact
                 value={frequency}
-                onChange={(event) => setFrequency(event.target.value as CampaignFrequency)}
-              >
-                {FREQUENCIES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setFrequency(next as CampaignFrequency)}
+                options={FREQUENCIES.map(([value, name]) => ({ value, label: name }))}
+              />
               {frequency === 'MONTHLY' && (
-                <select
-                  aria-label="날짜"
-                  className={`${controlClass} w-auto`}
-                  value={dayOfMonth}
-                  onChange={(event) => setDayOfMonth(Number(event.target.value))}
-                >
-                  {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
-                    <option key={day} value={day}>
-                      {day}일
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  label="날짜"
+                  compact
+                  value={String(dayOfMonth)}
+                  onChange={(next) => setDayOfMonth(Number(next))}
+                  options={Array.from({ length: 31 }, (_, index) => ({
+                    value: String(index + 1),
+                    label: `${index + 1}일`,
+                  }))}
+                />
               )}
               <input
                 type="time"
@@ -370,18 +359,16 @@ export function CampaignForm({
               </p>
             )}
             <Field label="시간대">
-              <select
-                className={controlClass}
+              <Select
+                searchable
                 value={timezone}
-                onChange={(event) => setTimezone(event.target.value)}
-              >
-                {zones.map((zone) => (
-                  <option key={zone} value={zone}>
-                    {zone}
-                    {zone === browserZone() ? ' (이 브라우저)' : ''}
-                  </option>
-                ))}
-              </select>
+                onChange={setTimezone}
+                options={zones.map((zone) => ({
+                  value: zone,
+                  label: zone,
+                  badge: zone === browserZone() ? '이 브라우저' : undefined,
+                }))}
+              />
             </Field>
             <p aria-live="polite" className="min-h-4 text-xs text-muted">
               {next

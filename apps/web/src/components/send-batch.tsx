@@ -14,6 +14,7 @@ import type { Batch } from '../lib/types';
 import { DateTimePicker, toLocalInput } from './date-time-picker';
 import { CHANNEL_NAMES, SendIcon } from './icons';
 import { needsRecipients, recipientPlaceholder, sendsToChannel } from './recipient-notice';
+import { Select } from './select';
 import { PRESETS, readable } from './send-message';
 import { TemplatePreview } from './template-fields';
 import {
@@ -139,32 +140,27 @@ export function SendBatch({
             </p>
           )}
           <Field label="보낼 채널">
-            <select
-              className={controlClass}
+            <Select
               value={channel?.id ?? ''}
-              onChange={(event) => setChannelId(event.target.value)}
-            >
-              {usable.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {CHANNEL_NAMES[item.type]}
-                </option>
-              ))}
-            </select>
+              onChange={setChannelId}
+              options={usable.map((item) => ({
+                value: item.id,
+                label: item.name,
+                badge: CHANNEL_NAMES[item.type],
+              }))}
+            />
           </Field>
           {Boolean(templates.data?.data.length) && (
             <Field label="템플릿">
-              <select
-                className={controlClass}
+              <Select
                 value={template ? templateId : ''}
-                onChange={(event) => setTemplateId(event.target.value)}
-              >
-                <option value="">사용하지 않음</option>
-                {templates.data?.data.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setTemplateId}
+                options={[
+                  { value: '', label: '사용하지 않음' },
+                  ...(templates.data?.data.map((item) => ({ value: item.id, label: item.name })) ??
+                    []),
+                ]}
+              />
             </Field>
           )}
           {template ? (
