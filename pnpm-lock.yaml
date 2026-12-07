@@ -208,6 +208,12 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/sdk:
+    dependencies:
+      '@notifyhub/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/shared:
     dependencies:
       '@notifyhub/contracts':
@@ -237,6 +243,9 @@ importers:
       '@notifyhub/provider-sdk':
         specifier: workspace:*
         version: link:../packages/provider-sdk
+      '@notifyhub/sdk':
+        specifier: workspace:*
+        version: link:../packages/sdk
       '@notifyhub/shared':
         specifier: workspace:*
         version: link:../packages/shared

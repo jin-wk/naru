@@ -21,6 +21,7 @@
     "@notifyhub/contracts": "workspace:*",
     "@notifyhub/database": "workspace:*",
     "@notifyhub/provider-sdk": "workspace:*",
+    "@notifyhub/sdk": "workspace:*",
     "@notifyhub/shared": "workspace:*",
     "bullmq": "^6.7.10",
     "ioredis": "^6.1.0",

@@ -185,7 +185,7 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
 
-단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어. 총 37건.
+단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어, SDK의 재시도·Idempotency-Key 재사용·서명 검증. 총 64건.
 
 **아직 검증하지 못한 것**
 - 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
@@ -292,7 +292,7 @@ const valid =
 
 멤버 초대는 이후 단계로 미뤘습니다.
 
-## 현재 구현된 것 (Phase 5 진행 중: 예약 발송)
+## 현재 구현된 것 (Phase 5 진행 중: 예약 발송, SDK)
 
 `POST /v1/messages`에 `scheduledAt`(ISO 8601, 시간대 포함)을 넣으면 그 시각에 보냅니다.
 
@@ -322,6 +322,32 @@ const valid =
 | 취소 | `CANCELED`, Outbox 이벤트 삭제, 재취소와 이미 보낸 메시지는 409 |
 | 먼 예약 150건 + 유실된 발송 1건 | 유실 건 재등록 후 발송, 통계에서 예약 150건 |
 
+## SDK (`@notifyhub/sdk`)
+
+`fetch`만 쓰고 의존성이 없는 TypeScript 클라이언트입니다. 아직 `private`이라 npm에 배포하지 않았습니다(배포 시 `@notifyhub/contracts`의 타입을 번들할지 정해야 합니다).
+
+```ts
+import { NotifyHub } from '@notifyhub/sdk';
+
+const notifyhub = new NotifyHub({ apiKey: process.env.NOTIFYHUB_API_KEY!, baseUrl: 'https://api.example.com' });
+
+const message = await notifyhub.messages.create(
+  { text: '주문 1024가 접수됐습니다', targets: [{ channelId: '...' }], scheduledAt: new Date('2026-12-08T09:00:00+09:00') },
+  { idempotencyKey: 'order-1024' }, // 생략하면 호출마다 새로 만든다
+);
+const detail = await notifyhub.messages.get(message.id);
+```
+
+| 항목 | 내용 |
+|---|---|
+| 메서드 | `messages.create / get / list / retry / cancel` |
+| 재시도 | `create`, `get`, `list`는 네트워크 오류와 500·502·503·504, 429를 다시 보낸다(기본 2회, 지수 백오프+지터). `create`는 재시도에도 **같은 Idempotency-Key**를 써서 한 번만 만들어진다. `retry`와 `cancel`은 두 번 보내면 일이 중복될 수 있어 429만 다시 보낸다 |
+| Retry-After | 초 단위와 HTTP 날짜를 모두 읽고, 30초를 넘게 기다리라고 하면 기다리지 않고 오류로 알린다 |
+| 오류 | API 오류는 `NotifyHubError`(`status`, `code`, `details`, `requestId`), 응답을 못 받으면 `NotifyHubConnectionError`(`timedOut`) |
+| Webhook 검증 | `@notifyhub/sdk/webhook`의 `verifyWebhookSignature`, `parseWebhookEvent`. 본문 원문, 5분 허용 시각, 상수 시간 비교. Node.js 전용이라 클라이언트와 별도 경로로 나눴다 |
+
+한계: 응답 타입은 `packages/sdk`에 따로 있어 `apps/web/src/lib/types.ts`와 중복입니다. 채널·템플릿·Webhook 등록 API는 SDK에 아직 없고, 메시지만 다룹니다.
+
 ## 로드맵
 
 | Phase | 내용 | 상태 |
@@ -330,7 +356,7 @@ const valid =
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
 | 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
 | 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인·템플릿·사용량 통계·Webhook 화면 | ✅ |
-| 5. Advanced | 예약 발송(완료), 대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 🚧 |
+| 5. Advanced | 예약 발송(완료), SDK(완료), 대량 발송, 캠페인, 사용량 제한, 과금 | 🚧 |
 
 Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
 
