@@ -129,7 +129,7 @@ function History({
   return (
     <>
       <ErrorMessage error={messages.error} />
-      <Surface>
+      <Surface className="overflow-visible!">
         {messages.isPending && <Loading />}
         {messages.data && rows.length === 0 && filtered && (
           <EmptyState title="조건에 맞는 메시지가 없습니다" description="필터를 바꿔 보세요." />
@@ -142,7 +142,7 @@ function History({
           />
         )}
         {rows.length > 0 && (
-          <table className="data-table">
+          <table className="data-table sticky-head">
             <thead>
               <tr>
                 <th>메시지</th>
@@ -153,12 +153,12 @@ function History({
             </thead>
             <tbody>
               {rows.map((message) => (
-                <tr key={message.id}>
-                  <td className="w-full max-w-0">
+                <tr key={message.id} className="relative">
+                  <td className={`w-full max-w-0 ${rowMark(message)}`}>
                     <Link
                       to="/projects/$projectId/messages/$messageId"
                       params={{ projectId, messageId: message.id }}
-                      className="block truncate font-semibold hover:underline"
+                      className="block truncate font-semibold outline-none after:absolute after:inset-0 hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
                     >
                       {message.subject || message.body}
                     </Link>
@@ -204,10 +204,28 @@ function History({
   );
 }
 
+/** 실패와 예약은 행 왼쪽 줄로 먼저 눈에 띄게 한다. 나머지는 표시하지 않는다. */
+function rowMark(message: Message) {
+  if (message.status === 'FAILED' || message.status === 'PARTIALLY_FAILED') {
+    return 'shadow-[inset_3px_0_0_var(--color-bad)]';
+  }
+
+  if (isScheduled(message)) {
+    return 'shadow-[inset_3px_0_0_var(--color-info)]';
+  }
+
+  return '';
+}
+
 /** 예약 중이면 보낼 시각까지 남은 시간을, 아니면 접수한 지 얼마나 됐는지를 보여준다. */
 function SentAt({ message }: { message: Message }) {
   if (isScheduled(message)) {
-    return <>{formatRelative(message.scheduledAt)} 예정</>;
+    return (
+      <>
+        {formatRelative(message.scheduledAt)} 예정
+        <span className="block text-xs">{formatDate(message.scheduledAt)}</span>
+      </>
+    );
   }
 
   return <>{formatRelative(message.createdAt)}</>;

@@ -53,11 +53,15 @@ function Overview({ projectId }: { projectId: string }) {
       />
       {empty && <Onboarding projectId={projectId} />}
       <ErrorMessage error={usage.error ?? messages.error} />
-      {usage.isPending && <Loading />}
+      {usage.isPending && (
+        <Surface>
+          <Loading />
+        </Surface>
+      )}
       {usage.data && !empty && (
         <>
           <Metrics usage={usage.data} />
-          <Surface className="overflow-visible">
+          <Surface className="overflow-visible!">
             <UsageChart usage={usage.data} />
           </Surface>
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -120,6 +124,7 @@ function ChannelHealth({ projectId, usage }: { projectId: string; usage: Usage }
 }
 
 function NeedsAttention({ projectId, usage }: { projectId: string; usage: Usage }) {
+  const failures = usage.recentFailures.length;
   const api = useApi();
   const client = useQueryClient();
 
@@ -134,8 +139,12 @@ function NeedsAttention({ projectId, usage }: { projectId: string; usage: Usage 
   });
 
   return (
-    <Surface>
-      <h2 className="border-b border-line px-4 py-3 font-semibold">실패한 발송</h2>
+    // 실패가 있을 때만 눈에 띄게 하고, 좁은 화면에서는 채널 상태보다 먼저 보여준다.
+    <Surface className={failures > 0 ? 'border-bad/40! max-xl:order-first' : ''}>
+      <h2 className="flex items-center gap-2 border-b border-line px-4 py-3 font-semibold">
+        실패한 발송
+        {failures > 0 && <Badge tone="red">{failures}건</Badge>}
+      </h2>
       {retry.error && (
         <div className="p-3">
           <ErrorMessage error={retry.error} />

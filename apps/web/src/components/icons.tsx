@@ -84,6 +84,18 @@ export const BackIcon = (props: Props) => (
   </Icon>
 );
 
+export const NextIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="m10 6 6 6-6 6" />
+  </Icon>
+);
+
+export const CalendarIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />
+  </Icon>
+);
+
 const CHANNEL_PATHS: Record<ChannelType, ReactNode> = {
   EMAIL: <path d="M3 6h18v12H3zM3 7l9 7 9-7" />,
   SLACK: <path d="M9 4 7 20M17 4l-2 16M4 9h16M3 15h16" />,

@@ -111,7 +111,23 @@ export function EmptyState({
   );
 }
 
-export const Loading = () => <p className="px-4 py-8 text-sm text-muted">불러오는 중...</p>;
+const SKELETON_WIDTHS = ['w-full', 'w-5/6', 'w-2/3'];
+
+/** 내용이 들어올 자리를 줄로 잡아 두어, 도착했을 때 화면이 덜컥 바뀌지 않게 한다. */
+export function Loading() {
+  return (
+    <div role="status" className="space-y-3 px-4 py-6">
+      <span className="sr-only">불러오는 중...</span>
+      {SKELETON_WIDTHS.map((width) => (
+        <div
+          key={width}
+          aria-hidden="true"
+          className={`h-4 rounded bg-raised motion-safe:animate-pulse ${width}`}
+        />
+      ))}
+    </div>
+  );
+}
 
 /**
  * 오른쪽에서 열리는 패널. 네이티브 dialog라서 포커스 가두기와 Esc 닫기가 따라온다.

@@ -151,7 +151,11 @@ function Sidebar() {
         </select>
       </label>
 
-      <nav aria-label="주 메뉴" className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap">
+      {/* 좁은 화면에서는 메뉴가 여러 줄로 쌓이지 않고 한 줄에서 옆으로 넘긴다. */}
+      <nav
+        aria-label="주 메뉴"
+        className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 md:mx-0 md:flex-col md:overflow-visible md:p-0"
+      >
         {projectId &&
           TABS.map((tab) => (
             <Link

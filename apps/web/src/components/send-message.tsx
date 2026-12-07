@@ -3,8 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { ApiError, useApi } from '../lib/api';
+import { formatDate, formatRelative } from '../lib/format';
 import { messagesPath, queryKeys, useChannels, useTemplates } from '../lib/queries';
 import type { Channel, Message, Template } from '../lib/types';
+import { DateTimePicker, toLocalInput } from './date-time-picker';
 import { CHANNEL_NAMES, ChannelIcon, SendIcon } from './icons';
 import { readVariables, TemplatePreview, useVariables, VariableFields } from './template-fields';
 import {
@@ -18,12 +20,33 @@ import {
   TextField,
 } from './ui';
 
-/** datetime-local 입력이 쓰는 형식(브라우저 시간대의 YYYY-MM-DDTHH:mm) */
-function localInput(date: Date) {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+/** 자주 쓰는 예약 시각. 누르면 입력란에 채워지고, 그 뒤에 직접 고칠 수 있다. */
+const PRESETS: { label: string; at: () => Date }[] = [
+  { label: '1시간 후', at: () => new Date(Date.now() + 3_600_000) },
+  {
+    label: '내일 오전 9시',
+    at: () => {
+      const date = new Date();
 
-  return local.toISOString().slice(0, 16);
-}
+      date.setDate(date.getDate() + 1);
+      date.setHours(9, 0, 0, 0);
+
+      return date;
+    },
+  },
+  {
+    label: '다음 주 월요일 오전 9시',
+    at: () => {
+      const date = new Date();
+
+      // 오늘이 월요일이면 7일 뒤, 아니면 다가오는 월요일
+      date.setDate(date.getDate() + ((8 - date.getDay()) % 7 || 7));
+      date.setHours(9, 0, 0, 0);
+
+      return date;
+    },
+  },
+];
 
 /** 보낼 시각이 거절되면 이유를 한국어로 바꿔 보여준다. 그 밖의 오류는 그대로 둔다. */
 function readable(error: unknown) {
@@ -62,6 +85,11 @@ export function SendMessage({
   // 같은 내용을 다시 제출하면(연타, 응답 유실) 한 번만 생성된다. 내용을 바꾸면 새 키가 된다.
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [later, setLater] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState('');
+  // 고른 시각이 언제인지 상대·절대 시각으로 다시 보여준다. 비었거나 형식이 틀리면 숨긴다.
+  const scheduledDate = scheduledAt ? new Date(scheduledAt) : null;
+  const scheduledIso =
+    scheduledDate && !Number.isNaN(scheduledDate.getTime()) ? scheduledDate.toISOString() : null;
 
   const send = useMutation({
     mutationFn: (body: CreateMessageInput) =>
@@ -200,18 +228,46 @@ export function SendMessage({
               나중에 보내기
             </label>
             {later && (
-              <TextField
-                label={`보낼 시각 (${MAX_SCHEDULE_DAYS}일 이내)`}
-                name="scheduledAt"
-                type="datetime-local"
-                required
-                min={localInput(new Date(Date.now() + 60_000))}
-                max={localInput(new Date(Date.now() + MAX_SCHEDULE_DAYS * 86_400_000))}
-              />
+              <div className="space-y-1.5">
+                <DateTimePicker
+                  label={`보낼 시각 (${MAX_SCHEDULE_DAYS}일 이내)`}
+                  name="scheduledAt"
+                  value={scheduledAt}
+                  onChange={(next) => {
+                    setScheduledAt(next);
+                    // 값이 코드로 바뀌면 form의 change 이벤트가 없어서 키를 직접 새로 만든다.
+                    setIdempotencyKey(crypto.randomUUID());
+                  }}
+                  min={new Date(Date.now() + 60_000)}
+                  max={new Date(Date.now() + MAX_SCHEDULE_DAYS * 86_400_000)}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESETS.map((preset) => (
+                    <Button
+                      key={preset.label}
+                      variant="secondary"
+                      className="px-2.5 py-1 text-xs"
+                      onClick={() => {
+                        setScheduledAt(toLocalInput(preset.at()));
+                        // 프로그램으로 바꾼 값은 form의 change 이벤트를 만들지 않는다.
+                        setIdempotencyKey(crypto.randomUUID());
+                      }}
+                    >
+                      {preset.label}
+                    </Button>
+                  ))}
+                </div>
+                <p aria-live="polite" className="min-h-4 text-xs text-muted">
+                  {scheduledIso && `${formatDate(scheduledIso)} (${formatRelative(scheduledIso)})`}
+                </p>
+              </div>
             )}
           </div>
           <ErrorMessage error={readable(send.error)} />
-          <Button type="submit" disabled={send.isPending || selected.length === 0}>
+          <Button
+            type="submit"
+            disabled={send.isPending || selected.length === 0 || (later && !scheduledAt)}
+          >
             <SendIcon />
             {later ? '예약하기' : '보내기'}
           </Button>

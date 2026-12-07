@@ -45,6 +45,15 @@
     outline-offset: 2px;
   }
 
+  /* 날짜 선택 아이콘은 어두운 면에서 흐리게 두고, 올리면 또렷하게 한다. */
+  input[type="datetime-local"] {
+    @apply tabular-nums;
+  }
+
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    @apply cursor-pointer rounded opacity-60 hover:opacity-100;
+  }
+
   button:not(:disabled),
   select,
   summary {
@@ -63,6 +72,11 @@
 
   .data-table td {
     @apply border-b border-line px-4 py-2.5 align-middle;
+  }
+
+  /* 긴 목록을 내려도 열 이름이 보이게 한다. 감싸는 면이 넘침을 자르면 동작하지 않는다. */
+  .sticky-head th {
+    @apply sticky top-0 z-10 bg-surface first:rounded-tl-xl last:rounded-tr-xl;
   }
 
   .data-table tbody tr:last-child td {

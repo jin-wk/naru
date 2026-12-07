@@ -70,7 +70,7 @@ export function DashboardPreview() {
   return (
     <figure className="space-y-4">
       <Metrics usage={EXAMPLE} />
-      <Surface className="overflow-visible">
+      <Surface className="overflow-visible!">
         <UsageChart usage={EXAMPLE} />
       </Surface>
       <figcaption className="text-xs text-muted">이해를 돕기 위한 예시 데이터입니다.</figcaption>

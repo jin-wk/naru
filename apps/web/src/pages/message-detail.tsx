@@ -47,7 +47,11 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
   }
 
   if (!message.data) {
-    return <Loading />;
+    return (
+      <Surface>
+        <Loading />
+      </Surface>
+    );
   }
 
   const { data } = message;
