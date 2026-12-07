@@ -89,17 +89,18 @@ enum WebhookEventStatus {
 // ───────── Tenant ─────────
 
 model Organization {
-  id         String   @id @default(cuid())
-  clerkOrgId String?  @unique @map("clerk_org_id")
-  name       String
+  id                   String   @id @default(cuid())
+  clerkOrgId           String?  @unique @map("clerk_org_id")
+  name                 String
   /// 월 발송(Delivery) 상한. 비우면 API의 기본값을 쓴다.
   monthlyDeliveryLimit Int?     @map("monthly_delivery_limit")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
 
-  members  OrganizationMember[]
-  projects Project[]
-  usage    UsageCounter[]
+  members   OrganizationMember[]
+  projects  Project[]
+  usage     UsageCounter[]
+  campaigns Campaign[]
 
   @@map("organization")
 }
@@ -146,6 +147,7 @@ model Project {
   templates       Template[]
   messages        Message[]
   batches         Batch[]
+  campaigns       Campaign[]
   webhooks        WebhookEndpoint[]
   idempotencyKeys IdempotencyKey[]
 
@@ -262,8 +264,9 @@ model Batch {
   canceledAt     DateTime? @map("canceled_at")
   createdAt      DateTime  @default(now()) @map("created_at")
 
-  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project  Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   messages Message[]
+  runs     CampaignRun[]
 
   @@index([projectId, createdAt(sort: Desc)])
   @@map("batch")
@@ -405,4 +408,69 @@ model WebhookEvent {
   @@index([status, nextAttemptAt])
   @@index([organizationId, createdAt])
   @@map("webhook_event")
+}
+
+enum CampaignFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum CampaignRunStatus {
+  CREATED // Batch를 만들었다. 이후 진행은 Batch가 말한다
+  SKIPPED // 월 상한이 모자라 건너뛰었다. 나중에 다시 보내지 않는다
+  FAILED // 놓쳤거나 채널/템플릿이 맞지 않아 보내지 못했다
+}
+
+/// 정해진 일정마다 같은 받는 사람 목록에 보내는 반복 대량 발송. 실행 한 번이 Batch 하나다.
+model Campaign {
+  id             String            @id @default(cuid())
+  organizationId String            @map("organization_id")
+  projectId      String            @map("project_id")
+  name           String
+  channelId      String            @map("channel_id")
+  templateId     String?           @map("template_id")
+  subject        String?
+  text           String? // 템플릿이 없을 때의 본문
+  variables      Json? // 모든 받는 사람에게 적용하는 기본 변수
+  recipients     Json // [{ to, variables? }]
+  metadata       Json?
+  frequency      CampaignFrequency
+  time           String // 현지 HH:MM
+  timezone       String // IANA
+  weekdays       Int[] // WEEKLY. 1=월 … 7=일
+  dayOfMonth     Int?              @map("day_of_month")
+  enabled        Boolean           @default(true)
+  /// 다음 실행 순간. 수정하면 지금 기준으로 다시 계산한다. 꺼져 있으면 비운다.
+  nextRunAt      DateTime?         @map("next_run_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  runs         CampaignRun[]
+
+  @@index([nextRunAt])
+  @@index([projectId, createdAt(sort: Desc)])
+  @@map("campaign")
+}
+
+/// 캠페인의 예정 시각 하나에 대한 결과. (campaignId, occurrenceAt) 유일 키가 같은 실행의 중복 생성을 막는다.
+model CampaignRun {
+  id             String            @id @default(cuid())
+  organizationId String            @map("organization_id")
+  campaignId     String            @map("campaign_id")
+  occurrenceAt   DateTime          @map("occurrence_at")
+  status         CampaignRunStatus
+  reason         String? // MISSED, USAGE_LIMIT_EXCEEDED, CHANNEL_NOT_AVAILABLE …
+  detail         Json? // 사용 가능한 한도 등 사람이 볼 부가 정보
+  batchId        String?           @map("batch_id")
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  batch    Batch?   @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@unique([campaignId, occurrenceAt])
+  @@index([campaignId, occurrenceAt(sort: Desc)])
+  @@map("campaign_run")
 }

@@ -149,41 +149,61 @@ const recipientVariables = z
   .record(z.string(), z.string().max(1000))
   .refine((value) => Object.keys(value).length <= 20, { message: 'At most 20 variables' });
 
+const recipientItem = z.object({
+  to: z.string().trim().min(1).max(320),
+  variables: recipientVariables.optional(),
+});
+
+const batchContentFields = {
+  channelId: z.string().min(1),
+  subject: z.string().max(MESSAGE_LIMITS.subject).optional(),
+  text: z.string().min(1).max(MESSAGE_LIMITS.text).optional(),
+  templateId: z.string().min(1).optional(),
+  /** 모든 받는 사람에게 적용하는 기본 변수. 사람별 variables가 우선한다. */
+  variables: recipientVariables.optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * 받는 사람. 이메일은 주소가 필요해서 필수지만(채널 종류는 접수할 때 확인한다),
+   * Slack과 Discord는 값을 쓰지 않고 Telegram은 채널의 chatId로 대신하므로 비워 두면 채널로 1건을 보낸다.
+   */
+  recipients: z.array(recipientItem).min(1).max(MAX_BATCH_RECIPIENTS).optional(),
+};
+
+interface BatchContentShape {
+  text?: string | undefined;
+  templateId?: string | undefined;
+  subject?: string | undefined;
+  variables?: unknown;
+  recipients?: { variables?: unknown }[] | undefined;
+}
+
+/** 본문 또는 템플릿 중 하나, 템플릿일 때만 변수. 대량 발송과 캠페인이 같은 규칙을 쓴다. */
+function withBatchContentRules<T extends z.ZodType<BatchContentShape>>(schema: T) {
+  return schema
+    .refine((value) => (value.text === undefined) !== (value.templateId === undefined), {
+      message: 'Provide exactly one of text or templateId',
+      path: ['text'],
+    })
+    .refine((value) => value.templateId === undefined || value.subject === undefined, {
+      message: 'The subject comes from the template',
+      path: ['subject'],
+    })
+    .refine(
+      (value) =>
+        value.templateId !== undefined ||
+        (value.variables === undefined &&
+          (value.recipients ?? []).every((r) => r.variables === undefined)),
+      { message: 'variables require templateId', path: ['variables'] },
+    );
+}
+
 /** 같은 내용을 한 채널의 여러 사람에게 보낸다. 사람마다 variables로 내용을 다르게 채울 수 있다. */
-export const createBatchSchema = z
-  .object({
-    channelId: z.string().min(1),
-    subject: z.string().max(MESSAGE_LIMITS.subject).optional(),
-    text: z.string().min(1).max(MESSAGE_LIMITS.text).optional(),
-    templateId: z.string().min(1).optional(),
-    /** 모든 받는 사람에게 적용하는 기본 변수. 사람별 variables가 우선한다. */
-    variables: recipientVariables.optional(),
-    metadata: z.record(z.string(), z.unknown()).optional(),
+export const createBatchSchema = withBatchContentRules(
+  z.object({
+    ...batchContentFields,
     scheduledAt: z.iso.datetime({ offset: true }).optional(),
-    recipients: z
-      .array(
-        z.object({
-          to: z.string().trim().min(1).max(320),
-          variables: recipientVariables.optional(),
-        }),
-      )
-      .min(1)
-      .max(MAX_BATCH_RECIPIENTS),
-  })
-  .refine((value) => (value.text === undefined) !== (value.templateId === undefined), {
-    message: 'Provide exactly one of text or templateId',
-    path: ['text'],
-  })
-  .refine((value) => value.templateId === undefined || value.subject === undefined, {
-    message: 'The subject comes from the template',
-    path: ['subject'],
-  })
-  .refine(
-    (value) =>
-      value.templateId !== undefined ||
-      (value.variables === undefined && value.recipients.every((r) => r.variables === undefined)),
-    { message: 'variables require templateId', path: ['variables'] },
-  );
+  }),
+);
 export type CreateBatchInput = z.infer<typeof createBatchSchema>;
 
 export const listBatchesQuerySchema = z.object({
@@ -210,3 +230,44 @@ export const listMessagesQuerySchema = z.object({
   excludeBatch: z.stringbool().optional(),
 });
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
+
+/** 반복 일정. 하루에 한 번보다 잦게는 정할 수 없다. 시간대(IANA)는 필수다. */
+const scheduleFields = {
+  frequency: z.enum(['DAILY', 'WEEKLY', 'MONTHLY']),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM (24-hour)'),
+  timezone: z.string().min(1).max(64),
+  weekdays: z.array(z.number().int().min(1).max(7)).max(7).optional(),
+  dayOfMonth: z.number().int().min(1).max(31).optional(),
+};
+
+export const createCampaignSchema = withBatchContentRules(
+  z.object({
+    name: z.string().trim().min(1).max(100),
+    ...batchContentFields,
+    ...scheduleFields,
+    enabled: z.boolean().default(true),
+  }),
+);
+export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
+
+/** 수정은 보낸 필드만 바꾼다. 내용 관련 규칙은 합쳐진 결과에 대해 서비스가 다시 검증한다. */
+export const updateCampaignSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  ...Object.fromEntries(
+    Object.entries({ ...batchContentFields, ...scheduleFields }).map(([key, field]) => [
+      key,
+      field.optional(),
+    ]),
+  ),
+  // 수정에서만 빈 목록(`[]`)을 받는다. 받는 사람을 모두 지워 채널로 1건을 보내는 캠페인으로 바꾼다.
+  recipients: z.array(recipientItem).max(MAX_BATCH_RECIPIENTS).optional(),
+  enabled: z.boolean().optional(),
+}) as z.ZodType<Partial<CreateCampaignInput>>;
+export type UpdateCampaignInput = z.infer<typeof updateCampaignSchema>;
+
+export const listCampaignsQuerySchema = listBatchesQuerySchema;
+
+export const listCampaignRunsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().min(1).optional(),
+});

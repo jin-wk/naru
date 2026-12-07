@@ -60,9 +60,16 @@ export class BatchService {
       return await this.prisma.$transaction(async (tx) => {
         const keyId = idempotent ? await claimKey(tx, auth.organizationId, idempotent) : undefined;
 
-        await this.usage.reserve(tx, auth.organizationId, input.recipients.length);
+        // 받는 사람이 없는 요청(Slack/Discord)은 채널로 가는 1건이다. 사용량도 1건으로 센다.
+        await this.usage.reserve(tx, auth.organizationId, prepared.recipients.length);
 
-        const batch = await insertBatch(tx, auth, input, prepared.content, scheduledAt);
+        const batch = await insertBatch(
+          tx,
+          auth,
+          { ...input, recipients: prepared.recipients },
+          prepared.content,
+          scheduledAt,
+        );
 
         const response = toView(batch, {});
 

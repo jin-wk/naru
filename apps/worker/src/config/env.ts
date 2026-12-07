@@ -36,6 +36,11 @@ export const workerEnvSchema = z.object({
   WEBHOOK_MAX_ATTEMPTS: positiveInt(8),
   WEBHOOK_RETRY_BASE_MS: positiveInt(30_000),
   WEBHOOK_RETRY_MAX_MS: positiveInt(32 * 60_000),
+  // 반복 발송(캠페인). 예정 시각에서 이 시간이 지나도록 시작하지 못하면 놓친 것으로 기록한다.
+  CAMPAIGN_POLL_INTERVAL_MS: positiveInt(10_000),
+  CAMPAIGN_GRACE_MS: positiveInt(10 * 60_000),
+  // 조직의 월 발송(Delivery) 상한 기본값. API와 같은 값을 써야 한다. 조직마다 organization.monthly_delivery_limit로 덮어쓴다.
+  MONTHLY_DELIVERY_LIMIT: emptyAsUndefined(z.coerce.number().int().positive().default(10_000)),
   // 로컬 개발용: Webhook의 http와 내부 주소를 허용한다. 운영에서는 켜지 않는다.
   ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: emptyAsUndefined(
     z

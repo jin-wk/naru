@@ -17,9 +17,11 @@ export async function batchScenarios(h) {
       await h.call('/v1/channels', {
         body: {
           projectId: project.id,
-          type: 'SLACK',
+          // 대량 발송은 받는 사람이 있는 채널(Email, Telegram)만 받는다. 토큰이 sink 경로의 일부가 된다.
+          type: 'TELEGRAM',
           name,
-          credentials: { webhookUrl: `${h.sink}/slack/ok/${name}` },
+          credentials: { botToken: name },
+          config: { chatId: 'channel-chat' },
         },
       })
     ).id;
@@ -56,7 +58,7 @@ export async function batchScenarios(h) {
   );
   assert.ok(rows.every((row) => row.deliveries.length === 1 && row.status === 'COMPLETED'));
   assert.equal(new Set(rows.map((row) => row.deliveries[0].recipient)).size, 250);
-  assert.equal((await h.sinkRequests('/slack/ok/batch-main')).length, 250);
+  assert.equal((await h.sinkRequests('/telegram/botbatch-main/sendMessage')).length, 250);
   assert.deepEqual((await get(first.body.id)).messages, { pending: 0, completed: 250, failed: 0 });
   h.check(
     'batch send',
@@ -85,7 +87,7 @@ export async function batchScenarios(h) {
       })) === 0,
   );
   assert.equal(await h.prisma.message.count({ where: { batchId: first.body.id } }), 250);
-  assert.equal((await h.sinkRequests('/slack/ok/batch-main')).length, 250);
+  assert.equal((await h.sinkRequests('/telegram/botbatch-main/sendMessage')).length, 250);
   h.check(
     'batch duplicate event',
     'two extra BATCH_EXPAND events -> still 250 messages, 250 sends',
@@ -347,6 +349,70 @@ export async function batchScenarios(h) {
     `killed with ${caught.made} of ${total} created, recovered to exactly ${total} (unique indexes), event published`,
   );
 
+  // 7-2. Telegram은 받는 사람을 비워 두면 채널의 chatId로 1건이 가고, 빈 배열은 거절한다.
+  worker = await h.startWorker();
+  const solo = await post({ channelId: main, text: 'no recipients' }, 'b-solo');
+
+  assert.equal(solo.status, 202);
+  assert.equal(solo.body.total, 1);
+  await done(solo.body.id);
+  await h.stop(worker);
+  const [soloMessage] = await messagesOf(solo.body.id);
+
+  assert.equal(soloMessage.deliveries.length, 1);
+  assert.equal(soloMessage.deliveries[0].recipient, '');
+  assert.equal(soloMessage.status, 'COMPLETED');
+  assert.equal((await post({ channelId: main, text: 'x', recipients: [] })).status, 400);
+
+  // Slack과 Discord는 채널 하나로 1건이라 대량 발송을 받지 않는다(캠페인은 받는다). 아무것도 저장하지 않는다.
+  const slack = (
+    await h.call('/v1/channels', {
+      body: {
+        projectId: project.id,
+        type: 'SLACK',
+        name: 'batch-slack',
+        credentials: { webhookUrl: `${h.sink}/slack/ok/batch-slack` },
+      },
+    })
+  ).id;
+  const beforeSlack = await batches();
+  const refused = await post({ channelId: slack, text: 'x' });
+
+  assert.equal(refused.status, 400);
+  assert.deepEqual(refused.body.error.details[0].path, ['channelId']);
+  assert.equal(
+    (await post({ channelId: slack, text: 'x', recipients: people(2, 's') })).status,
+    400,
+  );
+  assert.equal(await batches(), beforeSlack, 'refused Slack batches stored nothing');
+
+  // 이메일은 주소가 있어야 보낼 수 있으므로 받는 사람이 필수다. 접수만 시험하고 보내지는 않는다.
+  const mail = (
+    await h.call('/v1/channels', {
+      body: {
+        projectId: project.id,
+        type: 'EMAIL',
+        name: 'batch-mail',
+        credentials: { apiKey: 'unused' },
+        config: { from: 'noreply@example.com' },
+      },
+    })
+  ).id;
+  const before = await batches();
+  const noMail = await post({ channelId: mail, text: 'x' });
+
+  assert.equal(noMail.status, 400);
+  assert.deepEqual(noMail.body.error.details[0].path, ['recipients']);
+  assert.equal(
+    (await post({ channelId: mail, text: 'x', recipients: [{ to: 'nope' }] })).status,
+    400,
+  );
+  assert.equal(await batches(), before, 'rejected email batches stored nothing');
+  h.check(
+    'batch without recipients',
+    'Telegram: one message without recipients, [] is 400; Slack: refused (400); Email: recipients required (400, nothing stored)',
+  );
+
   // 8. 펼치는 사이 채널이 꺼졌다면 사람마다 실패로 남기고, 다시 켜면 메시지 단위로 재시도한다.
   const flaky = await channel('batch-flaky');
   const orphan = await post({ channelId: flaky, text: 'off', recipients: people(2, 'o') });
@@ -358,7 +424,7 @@ export async function batchScenarios(h) {
 
   assert.ok(failed.every((row) => row.status === 'FAILED'));
   assert.ok(failed.every((row) => row.deliveries[0].lastErrorCode === 'CHANNEL_UNAVAILABLE'));
-  assert.equal((await h.sinkRequests('/slack/ok/batch-flaky')).length, 0);
+  assert.equal((await h.sinkRequests('/telegram/botbatch-flaky/sendMessage')).length, 0);
 
   await h.prisma.channel.update({ where: { id: flaky }, data: { enabled: true } });
   const retried = await h.request(`/v1/messages/${failed[0].id}/retry`, {
@@ -370,7 +436,7 @@ export async function batchScenarios(h) {
   assert.equal(retried.status, 202);
   await h.until(
     'retried message sent',
-    async () => (await h.sinkRequests('/slack/ok/batch-flaky')).length === 1,
+    async () => (await h.sinkRequests('/telegram/botbatch-flaky/sendMessage')).length === 1,
   );
   h.check(
     'batch channel disabled',

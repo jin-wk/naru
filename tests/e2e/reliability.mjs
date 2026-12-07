@@ -23,6 +23,7 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { analyticsScenarios } from './analytics.mjs';
 import { batchScenarios } from './batch.mjs';
+import { campaignScenarios } from './campaign.mjs';
 import { channelScenarios } from './channels.mjs';
 import { dashboardMessageScenarios } from './dashboard-messages.mjs';
 import { rateLimitScenarios } from './rate-limit.mjs';
@@ -76,6 +77,8 @@ const workerEnv = {
   SENDING_STALE_MS: '4000',
   QUEUED_STALE_MS: '3000',
   OUTBOX_STALE_PROCESSING_MS: '2000',
+  CAMPAIGN_POLL_INTERVAL_MS: '300',
+  CAMPAIGN_GRACE_MS: '600000',
   WEBHOOK_TIMEOUT_MS: '2000',
   WEBHOOK_MAX_ATTEMPTS: '3',
   WEBHOOK_RETRY_BASE_MS: '300',
@@ -84,6 +87,9 @@ const workerEnv = {
   CIRCUIT_OPEN_MS: '1000',
   CIRCUIT_MAX_DEFER_MS: '2000',
   RATE_LIMIT_SLACK_PER_SEC: '100',
+  RATE_LIMIT_TELEGRAM_PER_SEC: '100',
+  // 대량 발송 시나리오는 Telegram 채널을 sink로 보낸다(경로: /telegram/bot<토큰>/sendMessage).
+  TELEGRAM_API_BASE_URL: `${SINK}/telegram`,
   RATE_LIMIT_DISCORD_PER_SEC: '2',
 };
 
@@ -452,6 +458,17 @@ async function scenarios() {
     sinkRequests,
   });
   await batchScenarios({
+    sink: SINK,
+    prisma,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
+    sinkRequests,
+  });
+  await campaignScenarios({
     sink: SINK,
     prisma,
     call,

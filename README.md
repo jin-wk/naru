@@ -185,7 +185,7 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
 
-단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어, SDK의 재시도·Idempotency-Key 재사용·서명 검증. 총 71건.
+단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어, SDK의 재시도·Idempotency-Key 재사용·서명 검증. 총 81건.
 
 **아직 검증하지 못한 것**
 - 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
@@ -394,11 +394,37 @@ POST /v1/batches
 | 요청 한도 | 대량 발송은 따로 센다(`API_RATE_LIMIT_BATCH_PER_SEC`, 기본 0.5). 1000건짜리 요청이 일반 쓰기 한도의 토큰 하나로 통과하지 않게 한다 |
 
 한계:
+- **대량 발송은 받는 사람이 있는 채널(Email, Telegram)만 받습니다.** Slack과 Discord는 채널 설정의 목적지 하나로만 가서 대량 발송이 일반 메시지 발송과 같아지므로 400으로 거절하고 `POST /v1/messages`를 쓰게 합니다. 캠페인은 이 채널로 보낼 수 있습니다(받는 사람 없이 채널로 **1건**, 사용량도 1건). `recipients`는 이메일에서만 필수이고, Telegram은 `to`가 없으면 채널의 `chatId`로 1건 갑니다. 빈 배열(`[]`)은 400이고, 이메일은 비어 있으면 400입니다. Slack DM(사용자 ID로 보내기)은 아직 지원하지 않습니다.
 - **채널 하나, 본문 하나**의 요청입니다. 채널이 여럿이거나 사람마다 본문이 다르면 요청을 나눕니다.
 - **발송 속도는 이 기능이 정하지 않습니다.** 접수와 펼치기는 빠르지만 실제 발송은 Provider별 Worker 동시성과 Rate Limit을 따릅니다. 큰 Batch가 같은 채널의 다른 발송과 큐를 나눠 쓰므로 그만큼 늦어집니다.
 - 펼치는 사이에 채널이 꺼지거나 삭제되면 그 사람들의 Message는 `CHANNEL_UNAVAILABLE`로 실패해 남습니다. 채널을 다시 켠 뒤 메시지별 재시도로 보냅니다. Batch 단위 재시도는 아직 없습니다.
 - 펼치기는 Outbox Dispatcher 안에서 실행됩니다. 큰 Batch를 펼치는 동안 다른 이벤트 처리가 잠시 늦어질 수 있습니다.
 - 대시보드의 "대량 발송" 탭에서 받는 사람 목록(한 줄에 한 명, 템플릿이면 `to,name` 머리글의 CSV)을 붙여넣어 보내고, 목록과 상세에서 진행 상황을 봅니다. 대량 발송의 메시지는 "메시지" 탭 목록에서 빠집니다(`excludeBatch`). SDK는 `client.batches.create/get/cancel`로 호출합니다.
+
+## 캠페인 (반복 발송)
+
+정해진 일정마다 같은 받는 사람 목록에 보냅니다. 예정 시각마다 [대량 발송](#대량-발송-post-v1batches) 하나가 만들어지므로 발송, 재시도, 진행 상황은 대량 발송과 같습니다. 지금은 대시보드(`/v1/projects/:projectId/campaigns`, Clerk 인증)에서만 다룹니다. API Key용 엔드포인트와 SDK는 없습니다.
+
+| 항목 | 내용 |
+|---|---|
+| 내용 | 채널, 본문 또는 템플릿, 기본 변수, 받는 사람(최대 1000명). 대량 발송과 같은 검증 규칙을 쓴다 |
+| 일정 | 매일 / 매주(요일 선택) / 매월(N일)의 현지 `HH:MM`과 IANA 시간대(필수). cron 문자열은 받지 않아서 하루에 한 번보다 잦게는 정할 수 없다 |
+| 서머타임 | 없는 시각(건너뛰는 시간)은 뒤의 시각으로 넘기고(02:30 → 03:30), 두 번 있는 시각은 첫 번째만 쓴다. 매월 31일처럼 없는 날은 그 달의 마지막 날 |
+| 스케줄러 | 캠페인의 `nextRunAt`이 지난 것을 Worker가 `FOR UPDATE SKIP LOCKED`로 잡는다. 한 캠페인의 처리(실행 기록, 사용량 예약, Batch 생성, 다음 시각 갱신)는 한 트랜잭션이다. 여러 Worker와 재시작에서도 `(campaignId, occurrenceAt)` 유일 키로 같은 예정 시각을 한 번만 실행한다 |
+| 놓친 실행 | 예정 시각에서 `CAMPAIGN_GRACE_MS`(기본 10분)가 지나도록 시작하지 못하면 `FAILED / MISSED`로 기록하고 보내지 않는다. Worker가 며칠 꺼져 있었으면 그 예정 시각마다 한 건씩 남는다 |
+| 월 상한 | 받는 사람 수만큼 전부 예약되거나 아무것도 안 된다. 모자라면 `SKIPPED / USAGE_LIMIT_EXCEEDED`로 기록하고 스케줄은 이어진다. **건너뛴 실행은 상한이 채워져도 다시 보내지 않고**, 다음 예정 시각에 정상 동작한다 |
+| 채널·템플릿 | 실행할 때 다시 검사한다. 채널이 꺼졌거나 템플릿 변수가 모자라면 그 실행만 `FAILED`(사유 포함)이고 스케줄은 이어진다 |
+| 수정 | 다음 실행부터 반영된다. 수정하면 다음 실행 시각을 지금 기준으로 다시 계산하고, 이미 만든 Batch는 그대로다. 중지(`enabled: false`)하면 `nextRunAt`을 비운다 |
+| 기록 | `GET .../campaigns/:id/runs`. 실행됨(`CREATED`, Batch 링크), 건너뜀(`SKIPPED`), 실패(`FAILED`)가 사유와 함께 남는다. 아침에 아무도 보지 않을 때의 실패를 알려면 이 기록을 봐야 한다 |
+
+한계:
+- **실패를 알려 주지 않습니다.** 실행 기록에 남을 뿐 알림(Webhook 이벤트 등)은 아직 없습니다.
+- 받는 사람이 캠페인 안에 저장되어 있어 목록을 바꾸려면 캠페인을 수정해야 합니다(연락처 목록 기능은 없음).
+- Worker는 10초(`CAMPAIGN_POLL_INTERVAL_MS`)마다 예정 시각을 확인합니다. 실행은 예정 시각보다 최대 그만큼 늦습니다.
+- 수정하거나 다시 시작하면 다음 실행 시각을 지금 기준으로 다시 계산하므로, 그때까지 처리되지 않은 예정 시각은 `MISSED` 기록 없이 사라집니다. 평소에는 Worker 확인 주기(약 10초) 안이지만, Worker가 꺼져 있던 동안에 수정하면 그 기간 전체가 해당합니다.
+- 캠페인을 삭제하면 실행 기록도 지워지고, 이미 만든 Batch는 남습니다.
+- Worker에도 `MONTHLY_DELIVERY_LIMIT` 기본값이 필요합니다. API와 같은 값으로 두세요(조직별 상한은 DB 값이라 둘 다 같습니다).
+- 대시보드 화면은 실제 Clerk 로그인 환경에서 눈으로 확인하지 못했습니다(타입 검사와 빌드, API e2e까지만 확인).
 
 ## SDK (`@notifyhub/sdk`)
 
@@ -434,7 +460,7 @@ const detail = await notifyhub.messages.get(message.id);
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
 | 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
 | 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인·템플릿·사용량 통계·Webhook 화면 | ✅ |
-| 5. Advanced | 예약 발송(완료), SDK(완료), API 요청 한도(완료), 대량 발송, 캠페인, 사용량 제한, 과금 | 🚧 |
+| 5. Advanced | 예약 발송(완료), SDK(완료), API 요청 한도(완료), 대량 발송(완료), 캠페인(완료), 사용량 제한(완료), 과금 | 🚧 |
 
 Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
 

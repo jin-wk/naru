@@ -28,6 +28,17 @@ export async function rateLimitScenarios(h) {
       },
     })
   ).id;
+  const batchChannelId = (
+    await h.call('/v1/channels', {
+      body: {
+        projectId: project.id,
+        type: 'TELEGRAM',
+        name: 'rate-limit-batch',
+        credentials: { botToken: 'rl' },
+        config: { chatId: 'c' },
+      },
+    })
+  ).id;
   const api = await h.startApi(LIMITS, '3044');
   const messages = () => h.prisma.message.count({ where: { projectId: project.id } });
 
@@ -95,7 +106,7 @@ export async function rateLimitScenarios(h) {
   );
 
   // 4-1. 대량 발송은 따로 센다. 쓰기 버킷이 비어 있어도 첫 요청은 통과하고, 바로 다음은 429다.
-  const batchBody = { channelId, text: 'batch', recipients: [{ to: 'rl-batch' }] };
+  const batchBody = { channelId: batchChannelId, text: 'batch', recipients: [{ to: 'rl-batch' }] };
   const batchFirst = await raw(keyB, '/v1/batches', { body: batchBody });
   const batchSecond = await raw(keyB, '/v1/batches', { body: batchBody });
 

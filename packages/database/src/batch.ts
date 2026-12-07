@@ -34,28 +34,44 @@ export interface BatchContent {
 type Db = Pick<Prisma.TransactionClient, 'channel' | 'template'>;
 
 /** 받는 사람 목록의 입력 중 접수에 필요한 부분. API 요청과 캠페인이 같은 모양을 쓴다. */
-export type BatchSource = Pick<
+export type BatchRequest = Pick<
   CreateBatchInput,
   'channelId' | 'subject' | 'text' | 'templateId' | 'variables' | 'metadata' | 'recipients'
 >;
 
+export type BatchRecipient = NonNullable<CreateBatchInput['recipients']>[number];
+
+/** 받는 사람이 정해진 접수 내용. 저장은 이 모양으로 한다. */
+export type BatchSource = Omit<BatchRequest, 'recipients'> & { recipients: BatchRecipient[] };
+
 export type PreparedBatch =
-  | { ok: true; content: BatchContent }
+  | {
+      ok: true;
+      content: BatchContent;
+      /** 받는 사람이 없으면(Slack/Discord/Telegram) 주소가 빈 한 명. 사용량도 이 수로 센다. */
+      recipients: BatchRecipient[];
+    }
   | { ok: false; problem: BatchProblem };
+
+/** 채널로 바로 가는 1건. 단일 메시지가 `to` 없이 보낼 때와 같이 빈 주소로 저장한다. */
+const CHANNEL_ONLY: BatchRecipient[] = [{ to: '' }];
 
 /**
  * 채널, 이메일 주소, 템플릿 변수를 받는 사람 전원에 대해 검사하고 저장할 내용을 정한다.
  * 하나라도 안 되면 전체를 거절한다(아무것도 저장하지 않는다).
  * 템플릿은 접수 시점의 원문을 Batch에 남기므로 이후 템플릿을 고쳐도 내용은 바뀌지 않는다.
+ * 받는 사람은 이메일에서만 필수이고, Telegram은 비워 두면 채널의 chatId로 1건을 보낸다.
+ * Slack/Discord는 `fixedDestination`(캠페인)일 때만 받는다.
  */
 export async function prepareBatch(
   db: Db,
   scope: BatchScope,
-  input: BatchSource,
+  request: BatchRequest,
+  options: { fixedDestination: boolean } = { fixedDestination: false },
 ): Promise<PreparedBatch> {
   const channel = await db.channel.findFirst({
     where: {
-      id: input.channelId,
+      id: request.channelId,
       organizationId: scope.organizationId,
       projectId: scope.projectId,
       enabled: true,
@@ -70,10 +86,38 @@ export async function prepareBatch(
       problem: {
         code: ERROR_CODES.CHANNEL_NOT_AVAILABLE,
         message: 'The channel does not exist, is disabled, or belongs to another project',
-        details: { channelIds: [input.channelId] },
+        details: { channelIds: [request.channelId] },
       },
     };
   }
+
+  // Slack과 Discord는 채널 하나로 1건만 가서 대량 발송이 일반 메시지 발송과 같아진다.
+  // 반복 발송(캠페인)만 이 채널로 보낼 수 있고, 대량 발송은 받는 사람이 있는 채널로 제한한다.
+  if (!options.fixedDestination && (channel.type === 'SLACK' || channel.type === 'DISCORD')) {
+    return {
+      ok: false,
+      problem: {
+        code: 'VALIDATION',
+        message: `Batches need a channel with recipients (Email or Telegram). Use POST /v1/messages for ${channel.type === 'SLACK' ? 'Slack' : 'Discord'}`,
+        details: [{ path: ['channelId'], message: 'channel type does not support batches' }],
+      },
+    };
+  }
+
+  const given = request.recipients ?? [];
+
+  if (given.length === 0 && channel.type === 'EMAIL') {
+    return {
+      ok: false,
+      problem: {
+        code: 'VALIDATION',
+        message: 'Email requires at least one recipient',
+        details: [{ path: ['recipients'], message: 'is required for email' }],
+      },
+    };
+  }
+
+  const input: BatchSource = { ...request, recipients: given.length > 0 ? given : CHANNEL_ONLY };
 
   if (channel.type === 'EMAIL') {
     const invalid = input.recipients
@@ -103,7 +147,11 @@ async function resolveContent(
   input: BatchSource,
 ): Promise<PreparedBatch> {
   if (!input.templateId) {
-    return { ok: true, content: { subject: input.subject, body: input.text as string } };
+    return {
+      ok: true,
+      content: { subject: input.subject, body: input.text as string },
+      recipients: input.recipients,
+    };
   }
 
   const template = await db.template.findFirst({
@@ -182,6 +230,7 @@ async function resolveContent(
       subject: template.subject ?? undefined,
       body: template.body,
     },
+    recipients: input.recipients,
   };
 }
 

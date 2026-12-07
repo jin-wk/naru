@@ -12,6 +12,10 @@
       "types": "./dist/template.d.ts",
       "default": "./dist/template.js"
     },
+    "./schedule": {
+      "types": "./dist/schedule.d.ts",
+      "default": "./dist/schedule.js"
+    },
     "./recipients": {
       "types": "./dist/recipients.d.ts",
       "default": "./dist/recipients.js"

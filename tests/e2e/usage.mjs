@@ -21,6 +21,19 @@ export async function usageScenarios(h) {
       },
     })
   ).id;
+  // 대량 발송은 Slack을 받지 않는다. 같은 sink로 가는 Telegram 채널을 따로 쓴다.
+  const batchChannelId = (
+    await h.call('/v1/channels', {
+      headers: as,
+      body: {
+        projectId: project.id,
+        type: 'TELEGRAM',
+        name: 'usage-batch',
+        credentials: { botToken: 'usage' },
+        config: { chatId: 'c' },
+      },
+    })
+  ).id;
   const { organizationId } = await h.prisma.project.findUniqueOrThrow({
     where: { id: project.id },
   });
@@ -37,7 +50,7 @@ export async function usageScenarios(h) {
     h.request('/v1/batches', {
       token: key,
       body: {
-        channelId,
+        channelId: batchChannelId,
         text: 'u',
         recipients: Array.from({ length: count }, (_, index) => ({ to: `r${index}` })),
         ...extra,
