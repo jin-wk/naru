@@ -1,6 +1,6 @@
-import type { CreateMessageInput, ListMessagesQuery } from '@notifyhub/contracts';
+import type { CreateBatchInput, CreateMessageInput, ListMessagesQuery } from '@notifyhub/contracts';
 import { NotifyHubConnectionError, NotifyHubError } from './errors.js';
-import type { Message, MessageDetail, Page } from './types.js';
+import type { Batch, Message, MessageDetail, Page } from './types.js';
 
 export interface NotifyHubOptions {
   apiKey: string;
@@ -18,6 +18,11 @@ export interface NotifyHubOptions {
 
 /** `scheduledAt`은 ISO 8601 문자열이나 Date로 줄 수 있다. */
 export type CreateMessageParams = Omit<CreateMessageInput, 'scheduledAt'> & {
+  scheduledAt?: string | Date;
+};
+
+/** `scheduledAt`은 ISO 8601 문자열이나 Date로 줄 수 있다. */
+export type CreateBatchParams = Omit<CreateBatchInput, 'scheduledAt'> & {
   scheduledAt?: string | Date;
 };
 
@@ -44,6 +49,7 @@ const RETRYABLE_STATUS = new Set([500, 502, 503, 504]);
 
 export class NotifyHub {
   readonly messages: Messages;
+  readonly batches: Batches;
 
   constructor(options: NotifyHubOptions) {
     if (!options.apiKey) {
@@ -56,7 +62,10 @@ export class NotifyHub {
       throw new TypeError('baseUrl must be an absolute URL');
     }
 
-    this.messages = new Messages(new Transport(options, baseUrl));
+    const transport = new Transport(options, baseUrl);
+
+    this.messages = new Messages(transport);
+    this.batches = new Batches(transport);
   }
 }
 
@@ -100,6 +109,42 @@ class Messages {
   /** 예약 시각 전의 메시지만 취소할 수 있다. 그 밖에는 `NotifyHubError`(409)다. */
   cancel(messageId: string): Promise<MessageDetail> {
     return this.transport.request('POST', `/v1/messages/${encodeURIComponent(messageId)}/cancel`, {
+      retry: 'rate-limit',
+    });
+  }
+}
+
+class Batches {
+  constructor(private readonly transport: Transport) {}
+
+  /**
+   * 한 채널로 여러 사람에게 보낼 요청을 접수한다(202, 최대 1000명). 받는 사람마다 Message가 하나씩 만들어진다.
+   * 받는 사람 중 한 명이라도 검증에 실패하면 전체가 거절된다(`NotifyHubError` 422/400).
+   * Idempotency-Key는 재시도에도 같은 값을 쓴다.
+   */
+  create(input: CreateBatchParams, options: CreateMessageOptions = {}): Promise<Batch> {
+    const { scheduledAt, ...rest } = input;
+
+    return this.transport.request<Batch>('POST', '/v1/batches', {
+      body: {
+        ...rest,
+        scheduledAt: scheduledAt instanceof Date ? scheduledAt.toISOString() : scheduledAt,
+      },
+      headers: { 'idempotency-key': options.idempotencyKey ?? crypto.randomUUID() },
+      retry: 'all',
+    });
+  }
+
+  /** 진행 상황. Message 상태를 세어 계산하므로 호출할 때마다 달라질 수 있다. */
+  get(batchId: string): Promise<Batch> {
+    return this.transport.request('GET', `/v1/batches/${encodeURIComponent(batchId)}`, {
+      retry: 'all',
+    });
+  }
+
+  /** 예약 시각 전의 Batch만 취소할 수 있다. 그 밖에는 `NotifyHubError`(409)다. */
+  cancel(batchId: string): Promise<Batch> {
+    return this.transport.request('POST', `/v1/batches/${encodeURIComponent(batchId)}/cancel`, {
       retry: 'rate-limit',
     });
   }

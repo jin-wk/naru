@@ -1,4 +1,5 @@
 export {
+  type CreateBatchParams,
   type CreateMessageOptions,
   type CreateMessageParams,
   type ListMessagesParams,
@@ -8,6 +9,8 @@ export {
 export { NotifyHubConnectionError, NotifyHubError } from './errors.js';
 export type {
   Attempt,
+  Batch,
+  BatchStatus,
   Delivery,
   DeliveryStatus,
   Message,

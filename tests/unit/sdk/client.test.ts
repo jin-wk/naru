@@ -240,6 +240,43 @@ describe('messages.retry / cancel', () => {
   });
 });
 
+describe('batches', () => {
+  const recipients = [{ to: 'a@example.com' }, { to: 'b@example.com' }];
+
+  it('creates with a reused Idempotency-Key across retries and converts a Date', async () => {
+    replies = [{ status: 503 }, { status: 202, body: { id: 'bat_1', total: 2 } }];
+    const at = new Date(Date.now() + 3_600_000);
+
+    const batch = await client({ retryBaseDelayMs: 1 }).batches.create({
+      channelId: 'ch_1',
+      text: 'hi',
+      recipients,
+      scheduledAt: at,
+    });
+
+    assert.equal(batch.id, 'bat_1');
+    assert.equal(recorded.length, 2);
+    assert.equal(recorded[0]?.url, '/v1/batches');
+    assert.equal(recorded[0]?.headers['idempotency-key'], recorded[1]?.headers['idempotency-key']);
+    assert.equal(JSON.parse(recorded[1]?.body ?? '{}').scheduledAt, at.toISOString());
+  });
+
+  it('retries a cancel only on 429', async () => {
+    replies = [{ status: 503, body: { error: { code: 'X', message: 'm' } } }];
+
+    await assert.rejects(client().batches.cancel('bat 1'), NotifyHubError);
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0]?.url, '/v1/batches/bat%201/cancel');
+  });
+
+  it('gets progress', async () => {
+    replies = [{ status: 200, body: { id: 'bat_1', status: 'PROCESSING' } }];
+
+    assert.equal((await client().batches.get('bat_1')).status, 'PROCESSING');
+    assert.equal(recorded[0]?.method, 'GET');
+  });
+});
+
 describe('constructor', () => {
   it('rejects a missing key and a relative base URL', () => {
     assert.throws(() => new NotifyHub({ apiKey: '', baseUrl }), TypeError);

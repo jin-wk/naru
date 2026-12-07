@@ -66,3 +66,26 @@ export interface Page<T> {
   /** 다음 페이지가 없으면 null. 그대로 `cursor`에 넣으면 이어서 읽는다. */
   nextCursor: string | null;
 }
+
+export type BatchStatus =
+  | 'SCHEDULED'
+  | 'EXPANDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'COMPLETED_WITH_FAILURES'
+  | 'CANCELED';
+
+/** 받는 사람 목록은 내려주지 않는다. 진행 상황은 `messages`의 개수로 본다. */
+export interface Batch {
+  id: string;
+  status: BatchStatus;
+  channelId: string;
+  templateId: string | null;
+  total: number;
+  /** 지금까지 Message로 펼친 수 */
+  expanded: number;
+  messages: { pending: number; completed: number; failed: number };
+  scheduledAt: string | null;
+  canceledAt: string | null;
+  createdAt: string;
+}
