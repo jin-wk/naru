@@ -16,7 +16,8 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
-  Panel,
+  FormActions,
+  Modal,
   QueryState,
   TextField,
 } from './ui';
@@ -113,7 +114,7 @@ export function SendMessage({
   const usable = channels.data?.data.filter((channel) => channel.enabled) ?? [];
 
   return (
-    <Panel title="메시지 보내기" open={open} onClose={onClose}>
+    <Modal size="lg" title="메시지 보내기" open={open} onClose={onClose}>
       <QueryState
         query={channels}
         empty={
@@ -262,17 +263,19 @@ export function SendMessage({
               </div>
             )}
           </div>
-          <ErrorMessage error={readable(send.error)} />
-          <Button
-            type="submit"
-            disabled={send.isPending || selected.length === 0 || (later && !scheduledAt)}
-          >
-            <SendIcon />
-            {later ? '예약하기' : '보내기'}
-          </Button>
+          <FormActions>
+            <ErrorMessage error={readable(send.error)} />
+            <Button
+              type="submit"
+              disabled={send.isPending || selected.length === 0 || (later && !scheduledAt)}
+            >
+              <SendIcon />
+              {later ? '예약하기' : '보내기'}
+            </Button>
+          </FormActions>
         </form>
       </QueryState>
-    </Panel>
+    </Modal>
   );
 }
 

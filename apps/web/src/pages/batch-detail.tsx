@@ -7,8 +7,8 @@ import {
   EmptyState,
   ErrorMessage,
   Loading,
+  Modal,
   PageHeader,
-  Panel,
   Segmented,
   Surface,
 } from '../components/ui';
@@ -89,7 +89,7 @@ function BatchDetail({ projectId, batchId }: { projectId: string; batchId: strin
         )}
       </Surface>
       <Recipients projectId={projectId} batch={data} />
-      <Panel title="예약 취소" open={confirming} onClose={() => setConfirming(false)}>
+      <Modal title="예약 취소" open={confirming} onClose={() => setConfirming(false)}>
         <p className="text-sm">
           {data.total.toLocaleString()}명 모두에게 보내지 않습니다. 취소하면 되돌릴 수 없고, 접수한
           발송량은 이번 달 사용량에서 빠집니다.
@@ -105,7 +105,7 @@ function BatchDetail({ projectId, batchId }: { projectId: string; batchId: strin
             닫기
           </Button>
         </div>
-      </Panel>
+      </Modal>
     </>
   );
 }

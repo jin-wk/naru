@@ -107,10 +107,14 @@
   }
 }
 
-/* 패널은 열린 방향에서 들어온다. 움직임을 줄이도록 설정했으면 바로 보여준다. */
+/* 모달은 가운데에서 살짝 커지며 나타난다. 움직임을 줄이도록 설정했으면 바로 보여준다. */
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] {
-    animation: panel-in 160ms ease-out;
+    animation: modal-in 160ms ease-out;
+  }
+
+  dialog[open]::backdrop {
+    animation: backdrop-in 160ms ease-out;
   }
 
   /* 첫 화면에서 요청이 채널로 하나씩 퍼진다. 한 번만 재생한다. */
@@ -127,9 +131,15 @@
   }
 }
 
-@keyframes panel-in {
+@keyframes modal-in {
   from {
-    transform: translateX(2rem);
+    transform: scale(0.96);
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
     opacity: 0;
   }
 }

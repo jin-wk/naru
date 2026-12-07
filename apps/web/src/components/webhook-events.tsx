@@ -6,7 +6,7 @@ import { queryKeys, useWebhookEvents } from '../lib/queries';
 import type { WebhookEndpoint, WebhookEvent } from '../lib/types';
 import { CHANNEL_NAMES } from './icons';
 import { StatusBadge } from './status';
-import { Badge, Button, EmptyState, ErrorMessage, Loading, Panel } from './ui';
+import { Badge, Button, EmptyState, ErrorMessage, Loading, Modal } from './ui';
 import { EVENT_LABELS } from './webhook-form';
 
 /** 응답 코드가 없는 실패의 이유. 응답이 있으면 코드를 그대로 보여준다. */
@@ -51,7 +51,7 @@ export function WebhookEventsPanel({
   });
 
   return (
-    <Panel title="전달 이력" onClose={onClose}>
+    <Modal size="lg" title="전달 이력" onClose={onClose}>
       <p className="break-all font-mono text-xs text-muted">{endpoint.url}</p>
       <ErrorMessage error={events.error ?? redeliver.error} />
 
@@ -115,6 +115,6 @@ export function WebhookEventsPanel({
           더 보기
         </Button>
       )}
-    </Panel>
+    </Modal>
   );
 }

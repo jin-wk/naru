@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../lib/api';
 import { queryKeys, useMe } from '../lib/queries';
-import { Button, ErrorMessage, Panel, TextField } from './ui';
+import { Button, ErrorMessage, Modal, TextField } from './ui';
 
 const CAN_EDIT = ['OWNER', 'ADMIN'];
 
@@ -22,7 +22,7 @@ export function OrganizationSettings({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <Panel title="조직 설정" onClose={onClose}>
+    <Modal title="조직 설정" onClose={onClose}>
       {me.data && (
         <form
           className="space-y-4"
@@ -48,6 +48,6 @@ export function OrganizationSettings({ onClose }: { onClose: () => void }) {
           </Button>
         </form>
       )}
-    </Panel>
+    </Modal>
   );
 }

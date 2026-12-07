@@ -26,7 +26,8 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
-  Panel,
+  FormActions,
+  Modal,
   QueryState,
   TextField,
 } from './ui';
@@ -146,7 +147,7 @@ export function CampaignForm({
     (template !== undefined || text.trim().length > 0);
 
   return (
-    <Panel title={campaign ? '캠페인 수정' : '새 캠페인'} open={open} onClose={onClose}>
+    <Modal size="lg" title={campaign ? '캠페인 수정' : '새 캠페인'} open={open} onClose={onClose}>
       <QueryState
         query={channels}
         empty={
@@ -381,12 +382,14 @@ export function CampaignForm({
               고친 내용은 다음 실행부터 적용됩니다. 이미 보낸 대량 발송은 바뀌지 않습니다.
             </p>
           )}
-          <ErrorMessage error={readable(save.error)} />
-          <Button type="submit" disabled={save.isPending || !ready}>
-            {campaign ? '저장' : '만들기'}
-          </Button>
+          <FormActions>
+            <ErrorMessage error={readable(save.error)} />
+            <Button type="submit" disabled={save.isPending || !ready}>
+              {campaign ? '저장' : '만들기'}
+            </Button>
+          </FormActions>
         </form>
       </QueryState>
-    </Panel>
+    </Modal>
   );
 }

@@ -9,8 +9,8 @@ import {
   Button,
   EmptyState,
   ErrorMessage,
+  Modal,
   PageHeader,
-  Panel,
   QueryState,
   Surface,
   TextField,
@@ -138,7 +138,7 @@ function ApiKeys({ projectId }: { projectId: string }) {
       <Quickstart projectId={projectId} />
 
       {issuing && (
-        <Panel title="API Key 발급" onClose={() => setIssuing(false)}>
+        <Modal title="API Key 발급" onClose={() => setIssuing(false)}>
           <form
             className="space-y-4"
             onSubmit={(event) => {
@@ -159,7 +159,7 @@ function ApiKeys({ projectId }: { projectId: string }) {
               키 발급
             </Button>
           </form>
-        </Panel>
+        </Modal>
       )}
     </>
   );

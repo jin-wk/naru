@@ -3,7 +3,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BackIcon, CHANNEL_NAMES, ChannelIcon } from '../components/icons';
 import { MessageStatusBadge, StatusBadge, statusStyle } from '../components/status';
-import { Button, ErrorMessage, Loading, PageHeader, Panel, Surface } from '../components/ui';
+import { Button, ErrorMessage, Loading, Modal, PageHeader, Surface } from '../components/ui';
 import { useApi } from '../lib/api';
 import { channelLabel, formatDate, formatTime } from '../lib/format';
 import { isScheduled, messagesPath, queryKeys, useMessage } from '../lib/queries';
@@ -97,7 +97,7 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
       />
       <ErrorMessage error={retry.error ?? cancel.error} />
 
-      <Panel title="예약 취소" open={confirming} onClose={() => setConfirming(false)}>
+      <Modal title="예약 취소" open={confirming} onClose={() => setConfirming(false)}>
         <p className="text-sm">
           {formatDate(data.scheduledAt)}에 보내기로 한 메시지를 취소합니다. 취소한 메시지는 다시
           예약할 수 없습니다.
@@ -124,7 +124,7 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
             돌아가기
           </Button>
         </div>
-      </Panel>
+      </Modal>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Surface className="space-y-4 p-5">

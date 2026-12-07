@@ -129,18 +129,32 @@ export function Loading() {
   );
 }
 
+const MODAL_WIDTH = { md: 'sm:max-w-lg', lg: 'sm:max-w-2xl' };
+/** 내용에 따라 항목 수가 달라지는 창은 높이를 고정해, 내용이 바뀔 때 창의 위아래가 같이 움직이지 않게 한다. */
+const MODAL_HEIGHT = {
+  fit: 'sm:max-h-[min(90dvh,760px)]',
+  fixed: 'sm:h-[min(88dvh,760px)]',
+  medium: 'sm:h-[min(88dvh,32rem)]',
+};
+
 /**
- * 오른쪽에서 열리는 패널. 네이티브 dialog라서 포커스 가두기와 Esc 닫기가 따라온다.
- * 입력 중인 내용을 잃지 않도록 바깥을 눌러서는 닫지 않는다.
+ * 화면 가운데에 뜨는 입력 창. 네이티브 dialog라서 포커스 가두기와 Esc 닫기가 따라온다.
+ * 입력 중인 내용을 잃지 않도록 바깥을 눌러서는 닫지 않는다. 내용이 길면 본문만 스크롤된다
+ * (긴 폼은 하단에 고정할 버튼을 `FormActions`로 감싼다). 좁은 화면에서는 화면 전체를 채운다.
  */
-export function Panel({
+export function Modal({
   title,
   open = true,
+  size = 'md',
+  height,
   onClose,
   children,
 }: {
   title: string;
   open?: boolean;
+  size?: keyof typeof MODAL_WIDTH;
+  /** 기본은 내용에 맞춘다. 큰 폼(`lg`)은 기본으로 고정 높이다. */
+  height?: keyof typeof MODAL_HEIGHT;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -156,7 +170,7 @@ export function Panel({
     }
 
     dialog.showModal();
-    // 닫기 버튼 대신 패널 자체에서 시작한다. Tab을 누르면 첫 요소로 간다.
+    // 닫기 버튼 대신 창 자체에서 시작한다. Tab을 누르면 첫 요소로 간다.
     dialog.focus();
 
     return () => dialog.close();
@@ -177,9 +191,9 @@ export function Panel({
           onClose();
         }
       }}
-      className="my-0 mr-0 ml-auto h-dvh max-h-dvh w-full max-w-lg flex-col bg-surface text-ink shadow-2xl outline-none border-l border-line backdrop:bg-black/70 open:flex"
+      className={`m-auto w-full flex-col overflow-hidden border border-line bg-surface text-ink shadow-2xl outline-none backdrop:bg-black/70 open:flex max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:border-0 sm:rounded-xl ${MODAL_WIDTH[size]} ${MODAL_HEIGHT[height ?? (size === 'lg' ? 'fixed' : 'fit')]}`}
     >
-      <div className="flex items-center justify-between border-b border-line px-6 py-4">
+      <div className="flex shrink-0 items-center justify-between border-b border-line px-6 py-4">
         <h2 id={titleId} className="text-lg font-semibold">
           {title}
         </h2>
@@ -187,8 +201,20 @@ export function Panel({
           <CloseIcon />
         </Button>
       </div>
-      <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">{children}</div>
+      {/* 폼은 본문 높이를 채워서, 내용이 짧아도 FormActions가 창 맨 아래에 붙는다. */}
+      <div className="flex flex-1 flex-col space-y-4 overflow-y-auto px-6 py-5 [&>form]:flex [&>form]:flex-1 [&>form]:flex-col">
+        {children}
+      </div>
     </dialog>
+  );
+}
+
+/** 긴 폼의 오류와 제출 버튼. 내용이 짧아도, 본문이 스크롤돼도 창 맨 아래에 붙어 있다. */
+export function FormActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky -bottom-5 -mx-6 -mb-5 mt-auto space-y-4 border-t border-line bg-surface px-6 py-4">
+      {children}
+    </div>
   );
 }
 

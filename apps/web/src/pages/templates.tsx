@@ -10,8 +10,9 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
+  FormActions,
+  Modal,
   PageHeader,
-  Panel,
   QueryState,
   Surface,
   TextField,
@@ -172,7 +173,7 @@ function TemplateForm({
   });
 
   return (
-    <Panel title={template ? `${template.name} 수정` : '새 템플릿'} onClose={onCancel}>
+    <Modal size="lg" title={template ? `${template.name} 수정` : '새 템플릿'} onClose={onCancel}>
       <form
         className="space-y-4"
         onSubmit={(event) => {
@@ -207,16 +208,18 @@ function TemplateForm({
           <VariableFields names={variables} values={values} onChange={setValue} required={false} />
         )}
         {body && <TemplatePreview subject={subject || null} body={body} values={values} />}
-        <ErrorMessage error={save.error} />
-        <div className="flex gap-2">
-          <Button type="submit" disabled={save.isPending}>
-            {template ? '저장' : '템플릿 만들기'}
-          </Button>
-          <Button variant="secondary" onClick={onCancel}>
-            취소
-          </Button>
-        </div>
+        <FormActions>
+          <ErrorMessage error={save.error} />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={save.isPending}>
+              {template ? '저장' : '템플릿 만들기'}
+            </Button>
+            <Button variant="secondary" onClick={onCancel}>
+              취소
+            </Button>
+          </div>
+        </FormActions>
       </form>
-    </Panel>
+    </Modal>
   );
 }

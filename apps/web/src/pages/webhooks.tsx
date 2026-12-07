@@ -8,8 +8,8 @@ import {
   Button,
   EmptyState,
   ErrorMessage,
+  Modal,
   PageHeader,
-  Panel,
   QueryState,
   Surface,
 } from '../components/ui';
@@ -149,9 +149,9 @@ function Webhooks({ projectId }: { projectId: string }) {
       <WebhookVerify />
 
       {creating && (
-        <Panel title="Webhook 추가" onClose={() => setCreating(false)}>
+        <Modal title="Webhook 추가" onClose={() => setCreating(false)}>
           <WebhookForm pending={create.isPending} error={create.error} onSubmit={create.mutate} />
-        </Panel>
+        </Modal>
       )}
       {viewing && <WebhookEventsPanel endpoint={viewing} onClose={() => setViewingId(null)} />}
     </>

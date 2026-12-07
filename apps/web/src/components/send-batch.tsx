@@ -23,7 +23,8 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
-  Panel,
+  FormActions,
+  Modal,
   QueryState,
   TextField,
 } from './ui';
@@ -89,7 +90,7 @@ export function SendBatch({
     !(later && !scheduledIso);
 
   return (
-    <Panel title="대량 발송" open={open} onClose={onClose}>
+    <Modal size="lg" title="대량 발송" open={open} onClose={onClose}>
       <QueryState
         query={channels}
         empty={
@@ -259,17 +260,19 @@ export function SendBatch({
               </div>
             )}
           </div>
-          <ErrorMessage error={readable(send.error)} />
-          <Button type="submit" disabled={send.isPending || !ready}>
-            <SendIcon />
-            {later
-              ? '예약하기'
-              : parsed.recipients.length > 0
-                ? `${parsed.recipients.length.toLocaleString()}명에게 보내기`
-                : '보내기'}
-          </Button>
+          <FormActions>
+            <ErrorMessage error={readable(send.error)} />
+            <Button type="submit" disabled={send.isPending || !ready}>
+              <SendIcon />
+              {later
+                ? '예약하기'
+                : parsed.recipients.length > 0
+                  ? `${parsed.recipients.length.toLocaleString()}명에게 보내기`
+                  : '보내기'}
+            </Button>
+          </FormActions>
         </form>
       </QueryState>
-    </Panel>
+    </Modal>
   );
 }

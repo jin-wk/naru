@@ -16,8 +16,9 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
+  FormActions,
+  Modal,
   PageHeader,
-  Panel,
   QueryState,
   Surface,
   TextField,
@@ -190,7 +191,7 @@ function CreateChannel({ projectId, onClose }: { projectId: string; onClose: () 
   });
 
   return (
-    <Panel title="채널 추가" onClose={onClose}>
+    <Modal height="medium" title="채널 추가" onClose={onClose}>
       <form
         key={type}
         className="space-y-4"
@@ -220,12 +221,14 @@ function CreateChannel({ projectId, onClose }: { projectId: string; onClose: () 
         <TextField label="이름" name="name" required maxLength={100} />
         <CredentialFields type={type} mode={mode} onModeChange={setMode} />
         <ConfigFields type={type} mode={mode} />
-        <ErrorMessage error={create.error} />
-        <Button type="submit" disabled={create.isPending}>
-          채널 추가
-        </Button>
+        <FormActions>
+          <ErrorMessage error={create.error} />
+          <Button type="submit" disabled={create.isPending}>
+            채널 추가
+          </Button>
+        </FormActions>
       </form>
-    </Panel>
+    </Modal>
   );
 }
 
@@ -250,7 +253,7 @@ function EditChannel({ channel, onClose }: { channel: Channel; onClose: () => vo
   });
 
   return (
-    <Panel title={`${channel.name} 수정`} onClose={onClose}>
+    <Modal height="medium" title={`${channel.name} 수정`} onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={(event) => {
@@ -286,16 +289,18 @@ function EditChannel({ channel, onClose }: { channel: Channel; onClose: () => vo
           자격 증명 교체 (저장된 값은 다시 볼 수 없습니다)
         </label>
         {replace && <CredentialFields type={channel.type} mode={mode} onModeChange={setMode} />}
-        <ErrorMessage error={update.error} />
-        <div className="flex gap-2">
-          <Button type="submit" disabled={update.isPending}>
-            저장
-          </Button>
-          <Button variant="secondary" onClick={onClose}>
-            취소
-          </Button>
-        </div>
+        <FormActions>
+          <ErrorMessage error={update.error} />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={update.isPending}>
+              저장
+            </Button>
+            <Button variant="secondary" onClick={onClose}>
+              취소
+            </Button>
+          </div>
+        </FormActions>
       </form>
-    </Panel>
+    </Modal>
   );
 }

@@ -6,8 +6,8 @@ import {
   Button,
   EmptyState,
   ErrorMessage,
+  Modal,
   PageHeader,
-  Panel,
   QueryState,
   Surface,
   TextField,
@@ -92,7 +92,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <Panel title="새 프로젝트" onClose={onClose}>
+    <Modal title="새 프로젝트" onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={(event) => {
@@ -106,6 +106,6 @@ function CreateProject({ onClose }: { onClose: () => void }) {
           프로젝트 만들기
         </Button>
       </form>
-    </Panel>
+    </Modal>
   );
 }
