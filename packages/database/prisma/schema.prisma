@@ -128,6 +128,7 @@ model Project {
   channels        Channel[]
   templates       Template[]
   messages        Message[]
+  batches         Batch[]
   webhooks        WebhookEndpoint[]
   idempotencyKeys IdempotencyKey[]
 
@@ -209,16 +210,46 @@ model Message {
   body           String // 렌더링된 원본 (요청 시점 스냅샷)
   metadata       Json?
   scheduledAt    DateTime?     @map("scheduled_at")
+  batchId        String?       @map("batch_id")
+  batchIndex     Int?          @map("batch_index") // 배치 안에서 받는 사람의 순번
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
   project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  batch      Batch?     @relation(fields: [batchId], references: [id], onDelete: Cascade)
   deliveries Delivery[]
 
+  // 같은 받는 사람의 Message를 두 번 만들지 못하게 한다. 펼치기를 다시 실행해도 안전한 근거다.
+  @@unique([batchId, batchIndex])
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([projectId, status])
   @@index([projectId, createdAt(sort: Desc)])
   @@map("message")
+}
+
+/// 대량 발송 요청. 받는 사람마다 Message 하나를 만들며, Worker가 나눠서 펼친다.
+model Batch {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  projectId      String    @map("project_id")
+  channelId      String    @map("channel_id")
+  templateId     String?   @map("template_id")
+  subject        String? // 템플릿이면 치환 전 원문 (요청 시점 스냅샷)
+  body           String
+  variables      Json? // 모든 받는 사람에게 적용하는 기본 변수
+  recipients     Json // [{ to, variables? }]
+  metadata       Json?
+  scheduledAt    DateTime? @map("scheduled_at")
+  total          Int
+  expandedCount  Int       @default(0) @map("expanded_count") // 앞에서부터 Message를 만든 수
+  canceledAt     DateTime? @map("canceled_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@map("batch")
 }
 
 model Delivery {

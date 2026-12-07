@@ -68,7 +68,7 @@ interface MessageContent {
   body: string;
 }
 
-function unprocessable(code: ErrorCode, message: string, details?: unknown): AppException {
+export function unprocessable(code: ErrorCode, message: string, details?: unknown): AppException {
   return new AppException(code, message, HttpStatus.UNPROCESSABLE_ENTITY, details);
 }
 
@@ -494,7 +494,7 @@ export class MessageService {
 }
 
 /** 예약 시각은 미래이고 MAX_SCHEDULE_DAYS 안이어야 한다. 지난 시각을 즉시 발송으로 바꾸지 않는다. */
-function parseSchedule(value: string | undefined): Date | undefined {
+export function parseSchedule(value: string | undefined): Date | undefined {
   if (value === undefined) {
     return undefined;
   }

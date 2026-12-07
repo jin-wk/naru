@@ -22,7 +22,10 @@ export const WEBHOOK_JOB_NAME = 'deliver';
 export const OUTBOX_EVENT_TYPES = {
   deliveryEnqueue: 'DELIVERY_ENQUEUE',
   webhookDeliver: 'WEBHOOK_DELIVER',
+  batchExpand: 'BATCH_EXPAND',
 } as const;
+
+export type BatchExpandPayload = { batchId: string; organizationId: string };
 
 /** 큐 payload는 식별자만 담는다. 본문과 자격 증명은 항상 DB에서 읽는다. */
 export interface SendDeliveryJob {

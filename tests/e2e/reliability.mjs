@@ -22,6 +22,7 @@ import { createPrismaClient } from '@notifyhub/database';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { analyticsScenarios } from './analytics.mjs';
+import { batchScenarios } from './batch.mjs';
 import { channelScenarios } from './channels.mjs';
 import { dashboardMessageScenarios } from './dashboard-messages.mjs';
 import { rateLimitScenarios } from './rate-limit.mjs';
@@ -59,6 +60,7 @@ const sharedEnv = {
   // 기존 시나리오는 한 조직에서 짧은 시간에 많이 보낸다. 한도는 rate-limit.mjs에서 낮춘 API로 따로 확인한다.
   API_RATE_LIMIT_WRITE_PER_SEC: '10000',
   API_RATE_LIMIT_READ_PER_SEC: '10000',
+  API_RATE_LIMIT_BATCH_PER_SEC: '10000',
   API_RATE_LIMIT_BURST_SECONDS: '10',
 };
 const workerEnv = {
@@ -437,6 +439,17 @@ async function scenarios() {
     prisma,
     redis,
     slackQueue,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
+    sinkRequests,
+  });
+  await batchScenarios({
+    sink: SINK,
+    prisma,
     call,
     request,
     until,

@@ -8,6 +8,7 @@ import { NotifyHub, NotifyHubError } from '@notifyhub/sdk';
 const LIMITS = {
   API_RATE_LIMIT_WRITE_PER_SEC: '1',
   API_RATE_LIMIT_READ_PER_SEC: '1',
+  API_RATE_LIMIT_BATCH_PER_SEC: '0.5',
   API_RATE_LIMIT_BURST_SECONDS: '2',
 };
 
@@ -92,6 +93,21 @@ export async function rateLimitScenarios(h) {
     'rate limit recovery',
     'the same Idempotency-Key succeeded after Retry-After, one message created',
   );
+
+  // 4-1. 대량 발송은 따로 센다. 쓰기 버킷이 비어 있어도 첫 요청은 통과하고, 바로 다음은 429다.
+  const batchBody = { channelId, text: 'batch', recipients: [{ to: 'rl-batch' }] };
+  const batchFirst = await raw(keyB, '/v1/batches', { body: batchBody });
+  const batchSecond = await raw(keyB, '/v1/batches', { body: batchBody });
+
+  assert.deepEqual([batchFirst.status, batchSecond.status], [202, 429]);
+  assert.equal(batchSecond.headers.get('x-ratelimit-limit'), '1');
+  assert.equal(batchSecond.headers.get('retry-after'), '2');
+  await h.until(
+    'rate-limit batch expanded',
+    async () =>
+      (await h.prisma.batch.findUnique({ where: { id: batchFirst.body.id } })).expandedCount === 1,
+  );
+  h.check('batch rate limit', 'batches have their own bucket: 202 then 429 with Retry-After: 2');
 
   // 5. 인증이 먼저다. 잘못된 키는 한도를 쓰지 않고 401이다.
   const unauthorized = await raw('nh_live_bad_key', '/v1/messages', {

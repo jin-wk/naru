@@ -6,6 +6,7 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import {
+  type BatchExpandPayload,
   buildDeliveryJobId,
   buildWebhookJobId,
   type DeliveryEnqueuePayload,
@@ -15,6 +16,7 @@ import {
   type WebhookEnqueuePayload,
 } from '@notifyhub/contracts';
 import { type OutboxEvent, PrismaService } from '@notifyhub/database';
+import { BatchExpander } from '../batch/batch-expander.js';
 import { QueueService } from '../queue/queue.service.js';
 
 const BATCH_SIZE = 50;
@@ -44,6 +46,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
   constructor(
     private readonly prisma: PrismaService,
     private readonly queues: QueueService,
+    private readonly batches: BatchExpander,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -141,6 +144,9 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
         case OUTBOX_EVENT_TYPES.webhookDeliver:
           await this.publishWebhook(event);
           break;
+        case OUTBOX_EVENT_TYPES.batchExpand:
+          await this.expandBatch(event);
+          break;
         default:
           throw new Error(`Unsupported outbox event type: ${event.type}`);
       }
@@ -191,6 +197,17 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
       },
     );
 
+    await this.markPublished(event);
+  }
+
+  /**
+   * Batch를 Message들로 펼친다. 큐 등록이 아니라 DB 작업이라 Dispatcher가 직접 처리한다.
+   * 도중에 실패하면 이벤트가 재시도되고, 펼친 만큼은 expandedCount가 기억하므로 이어서 진행한다.
+   */
+  private async expandBatch(event: OutboxEvent): Promise<void> {
+    const payload = event.payload as BatchExpandPayload;
+
+    await this.batches.expand(payload.batchId);
     await this.markPublished(event);
   }
 

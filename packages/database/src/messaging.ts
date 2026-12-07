@@ -16,28 +16,38 @@ export interface EnqueueTarget {
 }
 
 /** 큐 등록은 Outbox를 거친다. 대기 시간(availableAt)이 DB에 있으므로 Valkey가 비워져도 예약이 남는다. */
-export async function createEnqueueEvent(
+export async function createEnqueueEvents(
+  tx: Prisma.TransactionClient,
+  deliveries: EnqueueTarget[],
+  availableAt: Date = new Date(),
+): Promise<void> {
+  await tx.outboxEvent.createMany({
+    data: deliveries.map((delivery) => {
+      const payload: DeliveryEnqueuePayload = {
+        deliveryId: delivery.id,
+        organizationId: delivery.organizationId,
+        channelType: delivery.channel.type as ChannelType,
+        queueEpoch: delivery.queueEpoch,
+        attemptCount: delivery.attemptCount,
+      };
+
+      return {
+        organizationId: delivery.organizationId,
+        type: OUTBOX_EVENT_TYPES.deliveryEnqueue,
+        aggregateId: delivery.id,
+        payload,
+        availableAt,
+      };
+    }),
+  });
+}
+
+export function createEnqueueEvent(
   tx: Prisma.TransactionClient,
   delivery: EnqueueTarget,
   availableAt: Date = new Date(),
 ): Promise<void> {
-  const payload: DeliveryEnqueuePayload = {
-    deliveryId: delivery.id,
-    organizationId: delivery.organizationId,
-    channelType: delivery.channel.type as ChannelType,
-    queueEpoch: delivery.queueEpoch,
-    attemptCount: delivery.attemptCount,
-  };
-
-  await tx.outboxEvent.create({
-    data: {
-      organizationId: delivery.organizationId,
-      type: OUTBOX_EVENT_TYPES.deliveryEnqueue,
-      aggregateId: delivery.id,
-      payload,
-      availableAt,
-    },
-  });
+  return createEnqueueEvents(tx, [delivery], availableAt);
 }
 
 /**

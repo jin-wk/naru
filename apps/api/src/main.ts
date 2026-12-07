@@ -15,6 +15,9 @@ async function bootstrap() {
   // SIGTERM/SIGINT 때 onModuleDestroy가 호출되어 DB 연결을 정리한다.
   app.enableShutdownHooks();
 
+  // 대량 발송(받는 사람 1000명) 본문이 기본 100KB를 넘을 수 있다. 라우트별로 줄 수 없어 전체에 적용한다.
+  app.useBodyParser('json', { limit: '2mb' });
+
   app.enableCors({ origin: config.get('WEB_ORIGIN', { infer: true }) });
 
   if (swaggerEnabled) {

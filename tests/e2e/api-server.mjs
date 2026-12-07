@@ -36,6 +36,9 @@ const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
 prisma = moduleRef.get(PrismaService);
 
 const app = moduleRef.createNestApplication(new NodeAdapter());
+// main.ts와 같은 본문 제한
+app.useBodyParser('json', { limit: '2mb' });
+
 const port = Number(process.env.PORT ?? 3020);
 
 await app.listen(port);

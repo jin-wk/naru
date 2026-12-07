@@ -348,6 +348,33 @@ x-ratelimit-remaining: 0
 
 SDK는 429의 `Retry-After`만큼 기다린 뒤 다시 보냅니다. `Retry-After`는 정수 초라서 실제 대기보다 길 수 있습니다(예: 50ms면 충분해도 1초).
 
+## 대량 발송 (`POST /v1/batches`)
+
+한 채널로 같은 내용을 여러 사람에게 보냅니다. 받는 사람마다 Message 하나가 만들어지므로 발송 상태, 재시도, 이력은 기존 메시지와 같습니다.
+
+```http
+POST /v1/batches
+{ "channelId": "...", "templateId": "...", "variables": { "plan": "pro" },
+  "recipients": [{ "to": "a@example.com", "variables": { "name": "가" } }, ...] }
+```
+
+| 항목 | 내용 |
+|---|---|
+| 접수 | 요청과 Outbox 이벤트 하나만 저장하고 202로 답한다. 받는 사람은 최대 1000명, 요청 본문은 최대 2MB(API 전체에 적용) |
+| 펼치기 | Worker가 100명씩 한 트랜잭션으로 Message + Delivery + Outbox 이벤트를 만든다. `expandedCount`가 진행 위치이고 `(batchId, batchIndex)` 유니크 키가 중복을 막아, 도중에 죽거나 같은 이벤트가 두 번 와도 정확히 N건이다 |
+| 검증 | 채널, 이메일 주소, 템플릿 변수를 받는 사람 전원에 대해 접수 전에 검사한다. 하나라도 틀리면 전체를 거절한다(422, `recipients[i].variables.name` 경로, 최대 20개). 저장하지 않으므로 같은 Idempotency-Key로 고쳐서 다시 보낼 수 있다 |
+| 템플릿 | 접수 시점의 원문을 Batch에 남기고 펼칠 때 치환한다. 이후에 템플릿을 고쳐도 내용은 바뀌지 않는다 |
+| 상태 | `GET /v1/batches/:id`. 저장하지 않고 Message 상태를 세어 계산한다(`SCHEDULED`/`EXPANDING`/`PROCESSING`/`COMPLETED`/`COMPLETED_WITH_FAILURES`/`CANCELED`). 발송마다 Batch 행을 갱신하면 그 행에 쓰기가 몰리기 때문이다 |
+| 예약 | `scheduledAt`이 되어야 펼친다(Outbox `availableAt`). 취소(`POST /v1/batches/:id/cancel`)는 예약 시각 전에만 되고, 그때는 Message가 아직 없다 |
+| 요청 한도 | 대량 발송은 따로 센다(`API_RATE_LIMIT_BATCH_PER_SEC`, 기본 0.5). 1000건짜리 요청이 일반 쓰기 한도의 토큰 하나로 통과하지 않게 한다 |
+
+한계:
+- **채널 하나, 본문 하나**의 요청입니다. 채널이 여럿이거나 사람마다 본문이 다르면 요청을 나눕니다.
+- **발송 속도는 이 기능이 정하지 않습니다.** 접수와 펼치기는 빠르지만 실제 발송은 Provider별 Worker 동시성과 Rate Limit을 따릅니다. 큰 Batch가 같은 채널의 다른 발송과 큐를 나눠 쓰므로 그만큼 늦어집니다.
+- 펼치는 사이에 채널이 꺼지거나 삭제되면 그 사람들의 Message는 `CHANNEL_UNAVAILABLE`로 실패해 남습니다. 채널을 다시 켠 뒤 메시지별 재시도로 보냅니다. Batch 단위 재시도는 아직 없습니다.
+- 펼치기는 Outbox Dispatcher 안에서 실행됩니다. 큰 Batch를 펼치는 동안 다른 이벤트 처리가 잠시 늦어질 수 있습니다.
+- SDK와 대시보드는 아직 이 API를 지원하지 않습니다.
+
 ## SDK (`@notifyhub/sdk`)
 
 `fetch`만 쓰고 의존성이 없는 TypeScript 클라이언트입니다. 아직 `private`이라 npm에 배포하지 않았습니다(배포 시 `@notifyhub/contracts`의 타입을 번들할지 정해야 합니다).

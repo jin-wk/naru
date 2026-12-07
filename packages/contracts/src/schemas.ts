@@ -142,6 +142,50 @@ export const createMessageSchema = z
   });
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
 
+/** 한 번에 받는 사람 수. 요청 본문(2MB)과 한 트랜잭션에서 만들 양을 함께 고려한 값이다. */
+export const MAX_BATCH_RECIPIENTS = 1000;
+
+const recipientVariables = z
+  .record(z.string(), z.string().max(1000))
+  .refine((value) => Object.keys(value).length <= 20, { message: 'At most 20 variables' });
+
+/** 같은 내용을 한 채널의 여러 사람에게 보낸다. 사람마다 variables로 내용을 다르게 채울 수 있다. */
+export const createBatchSchema = z
+  .object({
+    channelId: z.string().min(1),
+    subject: z.string().max(MESSAGE_LIMITS.subject).optional(),
+    text: z.string().min(1).max(MESSAGE_LIMITS.text).optional(),
+    templateId: z.string().min(1).optional(),
+    /** 모든 받는 사람에게 적용하는 기본 변수. 사람별 variables가 우선한다. */
+    variables: recipientVariables.optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+    scheduledAt: z.iso.datetime({ offset: true }).optional(),
+    recipients: z
+      .array(
+        z.object({
+          to: z.string().trim().min(1).max(320),
+          variables: recipientVariables.optional(),
+        }),
+      )
+      .min(1)
+      .max(MAX_BATCH_RECIPIENTS),
+  })
+  .refine((value) => (value.text === undefined) !== (value.templateId === undefined), {
+    message: 'Provide exactly one of text or templateId',
+    path: ['text'],
+  })
+  .refine((value) => value.templateId === undefined || value.subject === undefined, {
+    message: 'The subject comes from the template',
+    path: ['subject'],
+  })
+  .refine(
+    (value) =>
+      value.templateId !== undefined ||
+      (value.variables === undefined && value.recipients.every((r) => r.variables === undefined)),
+    { message: 'variables require templateId', path: ['variables'] },
+  );
+export type CreateBatchInput = z.infer<typeof createBatchSchema>;
+
 /** Idempotency-Key 헤더: 출력 가능한 ASCII 1~255자 */
 export const idempotencyKeySchema = z
   .string()

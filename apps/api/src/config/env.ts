@@ -17,6 +17,8 @@ export const apiEnvSchema = z.object({
   // API Key마다 초당 허용하는 요청 수. 쓰기(POST 등)와 읽기(GET)를 따로 센다. 기본값은 추정치다.
   API_RATE_LIMIT_WRITE_PER_SEC: emptyAsUndefined(z.coerce.number().positive().default(20)),
   API_RATE_LIMIT_READ_PER_SEC: emptyAsUndefined(z.coerce.number().positive().default(100)),
+  // 대량 발송(POST /v1/batches)은 한 요청이 최대 1000건을 만들므로 따로, 훨씬 낮게 센다.
+  API_RATE_LIMIT_BATCH_PER_SEC: emptyAsUndefined(z.coerce.number().positive().default(0.5)),
   // 몇 초치 요청을 한꺼번에 받을지(버킷 크기 = 초당 한도 × 이 값)
   API_RATE_LIMIT_BURST_SECONDS: emptyAsUndefined(z.coerce.number().positive().default(2)),
   API_PORT: emptyAsUndefined(z.coerce.number().int().min(1).max(65535).default(3000)),

@@ -1,0 +1,317 @@
+// 대량 발송 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { OUTBOX_EVENT_TYPES } from '@notifyhub/contracts';
+import { BatchExpander } from '../../apps/worker/dist/batch/batch-expander.js';
+
+const later = (ms) => new Date(Date.now() + ms).toISOString();
+const people = (count, prefix, extra = () => ({})) =>
+  Array.from({ length: count }, (_, index) => ({ to: `${prefix}-${index}`, ...extra(index) }));
+
+export async function batchScenarios(h) {
+  let worker = await h.startWorker();
+  const project = await h.call('/v1/projects', { body: { name: 'batch' } });
+  const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name: 'b' } })).key;
+  const channel = async (name) =>
+    (
+      await h.call('/v1/channels', {
+        body: {
+          projectId: project.id,
+          type: 'SLACK',
+          name,
+          credentials: { webhookUrl: `${h.sink}/slack/ok/${name}` },
+        },
+      })
+    ).id;
+  const post = (body, idempotencyKey) =>
+    h.request('/v1/batches', {
+      token: key,
+      body,
+      headers: idempotencyKey ? { 'idempotency-key': idempotencyKey } : {},
+    });
+  const get = (id) => h.call(`/v1/batches/${id}`, { token: key });
+  const done = (id, status = 'COMPLETED') =>
+    h.until(`batch ${id} ${status}`, async () => (await get(id)).status === status, 60_000);
+  const batches = () => h.prisma.batch.count({ where: { projectId: project.id } });
+  const messagesOf = (batchId) =>
+    h.prisma.message.findMany({
+      where: { batchId },
+      orderBy: { batchIndex: 'asc' },
+      include: { deliveries: true },
+    });
+
+  // 1. 250명(조각 3개)이 정확히 250건으로 펼쳐지고 모두 한 번씩 발송된다.
+  const main = await channel('batch-main');
+  const first = await post({ channelId: main, text: 'hello', recipients: people(250, 'u') }, 'b-1');
+
+  assert.equal(first.status, 202);
+  assert.equal(first.body.total, 250);
+  await done(first.body.id);
+  const rows = await messagesOf(first.body.id);
+
+  assert.equal(rows.length, 250);
+  assert.deepEqual(
+    rows.map((row) => row.batchIndex),
+    Array.from({ length: 250 }, (_, index) => index),
+  );
+  assert.ok(rows.every((row) => row.deliveries.length === 1 && row.status === 'COMPLETED'));
+  assert.equal(new Set(rows.map((row) => row.deliveries[0].recipient)).size, 250);
+  assert.equal((await h.sinkRequests('/slack/ok/batch-main')).length, 250);
+  assert.deepEqual((await get(first.body.id)).messages, { pending: 0, completed: 250, failed: 0 });
+  h.check(
+    'batch send',
+    '250 recipients -> 250 messages, each sent once, status derived from messages',
+  );
+
+  // 2. 같은 이벤트가 또 와도(중복, 동시) 더 만들지 않는다.
+  const [event] = await h.prisma.outboxEvent.findMany({
+    where: { type: OUTBOX_EVENT_TYPES.batchExpand, aggregateId: first.body.id },
+  });
+
+  assert.equal(event.availableAt <= new Date(), true);
+  await h.prisma.outboxEvent.createMany({
+    data: [1, 2].map(() => ({
+      organizationId: event.organizationId,
+      type: event.type,
+      aggregateId: event.aggregateId,
+      payload: event.payload,
+    })),
+  });
+  await h.until(
+    'duplicate events consumed',
+    async () =>
+      (await h.prisma.outboxEvent.count({
+        where: { aggregateId: first.body.id, status: { not: 'PUBLISHED' } },
+      })) === 0,
+  );
+  assert.equal(await h.prisma.message.count({ where: { batchId: first.body.id } }), 250);
+  assert.equal((await h.sinkRequests('/slack/ok/batch-main')).length, 250);
+  h.check(
+    'batch duplicate event',
+    'two extra BATCH_EXPAND events -> still 250 messages, 250 sends',
+  );
+
+  // 3. 같은 Idempotency-Key는 같은 Batch를 돌려준다. 다른 내용이면 409.
+  const replay = await post(
+    { channelId: main, text: 'hello', recipients: people(250, 'u') },
+    'b-1',
+  );
+  const reused = await post({ channelId: main, text: 'other', recipients: people(2, 'u') }, 'b-1');
+
+  assert.equal(replay.status, 202);
+  assert.equal(replay.body.id, first.body.id);
+  assert.equal(reused.status, 409);
+  h.check('batch idempotency', 'replay returned the same batch, a different body -> 409');
+
+  // 4. 템플릿: 사람별 변수로 치환하고, 하나라도 비면 아무것도 만들지 않는다.
+  const template = await h.call('/v1/templates', {
+    body: { projectId: project.id, name: 'greet', body: '{{name}}님, {{plan}} 안내' },
+  });
+  const countBefore = await batches();
+  const bad = await post(
+    {
+      channelId: main,
+      templateId: template.id,
+      variables: { plan: 'pro' },
+      recipients: [
+        { to: 'a', variables: { name: '가' } },
+        { to: 'b' },
+        { to: 'c', variables: { name: '다' } },
+        { to: 'd' },
+      ],
+    },
+    'b-tpl',
+  );
+
+  assert.equal(bad.status, 422);
+  assert.equal(bad.body.error.code, 'TEMPLATE_VARIABLES_MISSING');
+  assert.deepEqual(
+    bad.body.error.details.map((detail) => detail.path),
+    [
+      ['recipients', '1', 'variables', 'name'],
+      ['recipients', '3', 'variables', 'name'],
+    ],
+  );
+  assert.equal(await batches(), countBefore);
+
+  const fixed = await post(
+    {
+      channelId: main,
+      templateId: template.id,
+      variables: { plan: 'pro' },
+      recipients: [
+        { to: 'a', variables: { name: '가' } },
+        { to: 'b', variables: { name: '나', plan: 'team' } },
+      ],
+    },
+    'b-tpl',
+  );
+
+  assert.equal(fixed.status, 202);
+  await done(fixed.body.id);
+  assert.deepEqual(
+    (await messagesOf(fixed.body.id)).map((row) => row.body),
+    ['가님, pro 안내', '나님, team 안내'],
+  );
+  h.check(
+    'batch template',
+    '422 per-recipient paths created nothing; fixed request with the same key rendered per recipient',
+  );
+
+  // 5. 검증: 비활성 채널, 이메일 주소 형식, 본문 크기 제한 안의 큰 요청
+  await h.prisma.channel.update({
+    where: { id: await channel('batch-off') },
+    data: { enabled: false },
+  });
+  const off = await h.prisma.channel.findFirstOrThrow({
+    where: { name: 'batch-off', projectId: project.id },
+  });
+  const disabled = await post({ channelId: off.id, text: 'x', recipients: people(1, 'x') });
+  const empty = await post({ channelId: main, text: 'x', recipients: [] });
+  const tooMany = await post({ channelId: main, text: 'x', recipients: people(1001, 'x') });
+
+  assert.equal(disabled.body.error.code, 'CHANNEL_NOT_AVAILABLE');
+  assert.deepEqual([empty.status, tooMany.status], [400, 400]);
+  const big = await post({
+    channelId: main,
+    text: 'big',
+    recipients: people(1000, 'long-recipient-address-for-size-check-'.repeat(4)),
+  });
+
+  assert.equal(big.status, 202, JSON.stringify(big.body).slice(0, 200));
+  h.check(
+    'batch validation',
+    'disabled channel 422, empty/1001 recipients 400, 1000 recipients (~150KB) accepted',
+  );
+  await done(big.body.id);
+
+  // 6. 예약: 시각까지 펼치지 않고, 취소하면 아무것도 만들지 않는다.
+  const scheduled = await post({
+    channelId: main,
+    text: 'later',
+    scheduledAt: later(4000),
+    recipients: people(3, 'sch'),
+  });
+
+  assert.equal(scheduled.body.status, 'SCHEDULED');
+  await sleep(1500);
+  assert.equal((await get(scheduled.body.id)).expanded, 0);
+  assert.equal(await h.prisma.message.count({ where: { batchId: scheduled.body.id } }), 0);
+  await done(scheduled.body.id);
+  assert.equal((await messagesOf(scheduled.body.id)).length, 3);
+
+  const canceled = await post({
+    channelId: main,
+    text: 'never',
+    scheduledAt: later(30_000),
+    recipients: people(3, 'never'),
+  });
+  const cancelResult = await h.request(`/v1/batches/${canceled.body.id}/cancel`, {
+    token: key,
+    method: 'POST',
+    body: {},
+  });
+  const again = await h.request(`/v1/batches/${canceled.body.id}/cancel`, {
+    token: key,
+    method: 'POST',
+    body: {},
+  });
+  const immediate = await h.request(`/v1/batches/${first.body.id}/cancel`, {
+    token: key,
+    method: 'POST',
+    body: {},
+  });
+
+  assert.equal(cancelResult.body.status, 'CANCELED');
+  assert.deepEqual([again.status, immediate.status], [409, 409]);
+  assert.equal(
+    await h.prisma.outboxEvent.count({ where: { aggregateId: canceled.body.id } }),
+    0,
+    'the pending expand event was removed',
+  );
+  assert.equal(await h.prisma.message.count({ where: { batchId: canceled.body.id } }), 0);
+  h.check(
+    'batch schedule',
+    'held until the time, then 3 messages; canceled batch created none; repeat/immediate cancel -> 409',
+  );
+
+  // 7. 펼치는 도중에 죽어도 이어서 정확히 N건. 두 Worker가 같은 Batch를 동시에 펼쳐도 N건.
+  await h.stop(worker);
+  const crashy = await post({ channelId: main, text: 'resume', recipients: people(70, 'r') });
+  const prisma = h.prisma;
+  let transactions = 0;
+  const crashing = new BatchExpander({
+    $transaction: (fn, options) => {
+      transactions += 1;
+
+      return transactions > 2
+        ? Promise.reject(new Error('worker died'))
+        : prisma.$transaction(fn, options);
+    },
+  });
+
+  await assert.rejects(crashing.expand(crashy.body.id, 20), /worker died/);
+  assert.equal((await get(crashy.body.id)).expanded, 40, 'two chunks were committed');
+  assert.equal(await h.prisma.message.count({ where: { batchId: crashy.body.id } }), 40);
+
+  const racers = [new BatchExpander(prisma), new BatchExpander(prisma)];
+  const created = await Promise.all(racers.map((racer) => racer.expand(crashy.body.id, 20)));
+
+  assert.equal(
+    created[0] + created[1],
+    30,
+    'the two workers split the remaining 30 without overlap',
+  );
+  assert.equal(await h.prisma.message.count({ where: { batchId: crashy.body.id } }), 70);
+  assert.equal(
+    await h.prisma.delivery.count({ where: { message: { batchId: crashy.body.id } } }),
+    70,
+  );
+  h.check(
+    'batch resume',
+    'died after 40 of 70, two concurrent expanders finished the remaining 30 exactly once',
+  );
+
+  // 8. 펼치는 사이 채널이 꺼졌다면 사람마다 실패로 남기고, 다시 켜면 메시지 단위로 재시도한다.
+  const flaky = await channel('batch-flaky');
+  const orphan = await post({ channelId: flaky, text: 'off', recipients: people(2, 'o') });
+
+  await h.prisma.channel.update({ where: { id: flaky }, data: { enabled: false } });
+  worker = await h.startWorker();
+  await done(orphan.body.id, 'COMPLETED_WITH_FAILURES');
+  const failed = await messagesOf(orphan.body.id);
+
+  assert.ok(failed.every((row) => row.status === 'FAILED'));
+  assert.ok(failed.every((row) => row.deliveries[0].lastErrorCode === 'CHANNEL_UNAVAILABLE'));
+  assert.equal((await h.sinkRequests('/slack/ok/batch-flaky')).length, 0);
+
+  await h.prisma.channel.update({ where: { id: flaky }, data: { enabled: true } });
+  const retried = await h.request(`/v1/messages/${failed[0].id}/retry`, {
+    token: key,
+    method: 'POST',
+    body: {},
+  });
+
+  assert.equal(retried.status, 202);
+  await h.until(
+    'retried message sent',
+    async () => (await h.sinkRequests('/slack/ok/batch-flaky')).length === 1,
+  );
+  h.check(
+    'batch channel disabled',
+    '2 recipients FAILED with CHANNEL_UNAVAILABLE, nothing sent; one retried after re-enabling',
+  );
+
+  // 마지막의 "모든 Delivery 종료" 검사를 위해 이어서 만든 것도 끝까지 보낸다.
+  await h.until(
+    'batch deliveries to settle',
+    async () =>
+      (await h.prisma.delivery.count({
+        where: {
+          message: { projectId: project.id },
+          status: { notIn: ['SENT', 'FAILED', 'CANCELED'] },
+        },
+      })) === 0,
+  );
+  await h.stop(worker);
+}

@@ -4,6 +4,7 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { ROOT_ENV_FILE } from '@notifyhub/shared';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 import { ApiKeyModule } from './api-key/api-key.module.js';
+import { BatchModule } from './batch/batch.module.js';
 import { ChannelModule } from './channel/channel.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import { createValidationPipe } from './common/validation.pipe.js';
@@ -31,6 +32,7 @@ import { WebhookModule } from './webhook/webhook.module.js';
     ChannelModule,
     TemplateModule,
     AnalyticsModule,
+    BatchModule,
     MessageModule,
     WebhookModule,
   ],
