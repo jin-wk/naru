@@ -5,6 +5,7 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   type BatchExpandPayload,
   buildDeliveryJobId,
@@ -17,12 +18,12 @@ import {
 } from '@notifyhub/contracts';
 import { type OutboxEvent, PrismaService } from '@notifyhub/database';
 import { BatchExpander } from '../batch/batch-expander.js';
+import type { WorkerEnv } from '../config/env.js';
 import { QueueService } from '../queue/queue.service.js';
 
 const BATCH_SIZE = 50;
 const POLL_INTERVAL_MS = 500;
 const MAX_PUBLISH_ATTEMPTS = 10;
-const STALE_PROCESSING_MS = 2 * 60_000;
 // 재시도는 DB 상태로 관리하므로 BullMQ 재시도는 쓰지 않는다.
 const JOB_OPTIONS = {
   attempts: 1,
@@ -47,6 +48,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     private readonly prisma: PrismaService,
     private readonly queues: QueueService,
     private readonly batches: BatchExpander,
+    private readonly config: ConfigService<WorkerEnv, true>,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -89,7 +91,9 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     const { count } = await this.prisma.outboxEvent.updateMany({
       where: {
         status: 'PROCESSING',
-        lockedAt: { lt: new Date(Date.now() - STALE_PROCESSING_MS) },
+        lockedAt: {
+          lt: new Date(Date.now() - this.config.get('OUTBOX_STALE_PROCESSING_MS', { infer: true })),
+        },
       },
       data: { status: 'PENDING', lockedAt: null, lockedBy: null },
     });

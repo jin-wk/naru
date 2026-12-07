@@ -1,8 +1,10 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/client.js';
 
+export * from './batch.js';
 export * from './generated/client.js';
 export * from './messaging.js';
+export * from './usage.js';
 
 function createAdapter(connectionString: string | undefined): PrismaPg {
   if (!connectionString) {

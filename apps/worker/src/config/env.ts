@@ -47,6 +47,8 @@ export const workerEnvSchema = z.object({
   RECONCILE_INTERVAL_MS: positiveInt(15_000),
   SENDING_STALE_MS: positiveInt(60_000),
   QUEUED_STALE_MS: positiveInt(60_000),
+  // Outbox Dispatcher가 PROCESSING으로 잡은 채 죽은 이벤트를 되돌리는 기준. 대량 발송 펼치기처럼 오래 걸리는 처리보다 길어야 한다.
+  OUTBOX_STALE_PROCESSING_MS: positiveInt(120_000),
   // Provider API 기본 주소 재정의(테스트용 mock 서버)
   RESEND_BASE_URL: optionalUrl,
   SLACK_API_BASE_URL: optionalUrl,

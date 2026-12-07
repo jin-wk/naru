@@ -272,6 +272,81 @@ export async function batchScenarios(h) {
     'died after 40 of 70, two concurrent expanders finished the remaining 30 exactly once',
   );
 
+  // 7-1. 실제 Worker를 펼치는 도중에 SIGKILL로 죽인다. 이벤트는 PROCESSING으로 남았다가 되돌아와,
+  // 새 Worker가 이어서 정확히 N건을 만든다.
+  const total = 600;
+  let caught;
+
+  for (let attempt = 1; attempt <= 5 && !caught; attempt++) {
+    worker = await h.startWorker();
+    const killed = await post({ channelId: main, text: 'sigkill', recipients: people(total, 'k') });
+    const deadline = Date.now() + 15_000;
+
+    // 한 조각(100명)을 커밋한 직후부터 끝나기 전까지의 짧은 구간을 노린다.
+    while (Date.now() < deadline) {
+      const made = await h.prisma.message.count({ where: { batchId: killed.body.id } });
+
+      if (made > 0 && made < total) {
+        await h.stop(worker, 'SIGKILL');
+        caught = { id: killed.body.id, made };
+
+        break;
+      }
+
+      if (made === total) {
+        break;
+      }
+    }
+
+    if (!caught) {
+      await h.stop(worker);
+    }
+  }
+
+  assert.ok(caught, 'the worker finished expanding before it could be killed in 5 attempts');
+  const [stuck] = await h.prisma.outboxEvent.findMany({
+    where: { type: OUTBOX_EVENT_TYPES.batchExpand, aggregateId: caught.id },
+  });
+
+  assert.equal(stuck.status, 'PROCESSING', 'the dead worker left the event claimed');
+  assert.ok((await h.prisma.message.count({ where: { batchId: caught.id } })) < total);
+
+  worker = await h.startWorker();
+  await h.until(
+    'expansion resumed after SIGKILL',
+    async () => (await h.prisma.message.count({ where: { batchId: caught.id } })) === total,
+  );
+  const resumed = await h.prisma.message.findMany({
+    where: { batchId: caught.id },
+    select: { batchIndex: true },
+    orderBy: { batchIndex: 'asc' },
+  });
+
+  assert.deepEqual(
+    resumed.map((row) => row.batchIndex),
+    Array.from({ length: total }, (_, index) => index),
+  );
+  await h.until(
+    'event published',
+    async () =>
+      (await h.prisma.outboxEvent.count({
+        where: {
+          aggregateId: caught.id,
+          type: OUTBOX_EVENT_TYPES.batchExpand,
+          status: 'PUBLISHED',
+        },
+      })) === 1,
+  );
+  assert.equal(
+    await h.prisma.delivery.count({ where: { message: { batchId: caught.id } } }),
+    total,
+  );
+  await h.stop(worker);
+  h.check(
+    'batch worker SIGKILL',
+    `killed with ${caught.made} of ${total} created, recovered to exactly ${total} (unique indexes), event published`,
+  );
+
   // 8. 펼치는 사이 채널이 꺼졌다면 사람마다 실패로 남기고, 다시 켜면 메시지 단위로 재시도한다.
   const flaky = await channel('batch-flaky');
   const orphan = await post({ channelId: flaky, text: 'off', recipients: people(2, 'o') });

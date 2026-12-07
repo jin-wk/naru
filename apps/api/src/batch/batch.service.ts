@@ -1,25 +1,28 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   type CreateBatchInput,
-  ERROR_CODES,
+  type ErrorCode,
   type ListBatchesQuery,
-  MESSAGE_LIMITS,
   OUTBOX_EVENT_TYPES,
 } from '@notifyhub/contracts';
-import { Prisma, PrismaService } from '@notifyhub/database';
-import { hashRequest, renderTemplate } from '@notifyhub/shared';
+import {
+  type BatchProblem,
+  insertBatch,
+  Prisma,
+  PrismaService,
+  prepareBatch,
+} from '@notifyhub/database';
+import { hashRequest } from '@notifyhub/shared';
 import { AppException } from '../common/app-exception.js';
 import { claimKey, findReplay, isUniqueViolation } from '../message/idempotency.js';
 import { type MessageScope, parseSchedule, unprocessable } from '../message/message.service.js';
 import { UsageService } from '../usage/usage.service.js';
 
-/** 검증 오류를 한 응답에 담는 최대 개수. 1000명이 모두 틀려도 응답이 커지지 않게 한다. */
-const MAX_REPORTED_ERRORS = 20;
-
-interface Content {
-  templateId?: string;
-  subject?: string;
-  body: string;
+/** 접수할 수 없는 이유를 기존 응답 모양(400 형식 오류, 422 상태 오류)으로 바꾼다. */
+function toException({ code, message, details }: BatchProblem): AppException {
+  return code === 'VALIDATION'
+    ? AppException.validation(message, details)
+    : unprocessable(code as ErrorCode, message, details);
 }
 
 @Injectable()
@@ -47,8 +50,11 @@ export class BatchService {
     }
 
     const scheduledAt = parseSchedule(input.scheduledAt);
-    await this.checkChannel(auth, input);
-    const content = await this.resolveContent(auth, input);
+    const prepared = await prepareBatch(this.prisma, auth, input);
+
+    if (!prepared.ok) {
+      throw toException(prepared.problem);
+    }
 
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -56,30 +62,7 @@ export class BatchService {
 
         await this.usage.reserve(tx, auth.organizationId, input.recipients.length);
 
-        const batch = await tx.batch.create({
-          data: {
-            organizationId: auth.organizationId,
-            projectId: auth.projectId,
-            channelId: input.channelId,
-            ...content,
-            variables: input.variables as Prisma.InputJsonValue | undefined,
-            recipients: input.recipients as Prisma.InputJsonValue,
-            metadata: input.metadata as Prisma.InputJsonValue | undefined,
-            scheduledAt,
-            total: input.recipients.length,
-          },
-        });
-
-        // 예약은 펼치는 시점을 미룬다. 대기가 DB에 있어 Valkey와 무관하다.
-        await tx.outboxEvent.create({
-          data: {
-            organizationId: auth.organizationId,
-            type: OUTBOX_EVENT_TYPES.batchExpand,
-            aggregateId: batch.id,
-            payload: { batchId: batch.id, organizationId: auth.organizationId },
-            availableAt: scheduledAt ?? new Date(),
-          },
-        });
+        const batch = await insertBatch(tx, auth, input, prepared.content, scheduledAt);
 
         const response = toView(batch, {});
 
@@ -209,115 +192,6 @@ export class BatchService {
     });
 
     return this.get(auth, batchId);
-  }
-
-  private async checkChannel(auth: MessageScope, input: CreateBatchInput): Promise<void> {
-    const channel = await this.prisma.channel.findFirst({
-      where: {
-        id: input.channelId,
-        organizationId: auth.organizationId,
-        projectId: auth.projectId,
-        enabled: true,
-        deletedAt: null,
-      },
-      select: { type: true },
-    });
-
-    if (!channel) {
-      throw new AppException(
-        ERROR_CODES.CHANNEL_NOT_AVAILABLE,
-        'The channel does not exist, is disabled, or belongs to another project',
-        HttpStatus.UNPROCESSABLE_ENTITY,
-        { channelIds: [input.channelId] },
-      );
-    }
-
-    if (channel.type === 'EMAIL') {
-      const invalid = input.recipients
-        .map((recipient, index) => ({ recipient, index }))
-        .filter(({ recipient }) => !recipient.to.includes('@'));
-
-      if (invalid.length > 0) {
-        throw AppException.validation(
-          'Email recipients require a valid address in "to"',
-          invalid
-            .slice(0, MAX_REPORTED_ERRORS)
-            .map(({ index }) => ({ path: ['recipients', String(index), 'to'] })),
-        );
-      }
-    }
-  }
-
-  /**
-   * 템플릿은 접수 시점의 원문을 Batch에 남기고, 받는 사람마다 치환해 본다.
-   * 하나라도 안 되면 전체를 거절한다(저장하지 않으므로 같은 Idempotency-Key로 고쳐서 다시 보낼 수 있다).
-   */
-  private async resolveContent(auth: MessageScope, input: CreateBatchInput): Promise<Content> {
-    if (!input.templateId) {
-      return { subject: input.subject, body: input.text as string };
-    }
-
-    const template = await this.prisma.template.findFirst({
-      where: {
-        id: input.templateId,
-        organizationId: auth.organizationId,
-        projectId: auth.projectId,
-      },
-    });
-
-    if (!template) {
-      throw unprocessable(
-        ERROR_CODES.TEMPLATE_NOT_AVAILABLE,
-        'The template does not exist or belongs to another project',
-      );
-    }
-
-    const missing: { path: string[]; message: string }[] = [];
-    const invalid: { path: string[]; message: string }[] = [];
-
-    input.recipients.forEach((recipient, index) => {
-      const rendered = renderTemplate(template, { ...input.variables, ...recipient.variables });
-
-      if (!rendered.ok) {
-        for (const name of rendered.missing) {
-          missing.push({
-            path: ['recipients', String(index), 'variables', name],
-            message: 'is required',
-          });
-        }
-
-        return;
-      }
-
-      if (
-        !rendered.body.trim() ||
-        rendered.body.length > MESSAGE_LIMITS.text ||
-        (rendered.subject && rendered.subject.length > MESSAGE_LIMITS.subject)
-      ) {
-        invalid.push({
-          path: ['recipients', String(index)],
-          message: `rendered body must be 1-${MESSAGE_LIMITS.text} and subject at most ${MESSAGE_LIMITS.subject} characters`,
-        });
-      }
-    });
-
-    if (missing.length > 0) {
-      throw unprocessable(
-        ERROR_CODES.TEMPLATE_VARIABLES_MISSING,
-        `Template variables are missing for ${missing.length} value(s)`,
-        missing.slice(0, MAX_REPORTED_ERRORS),
-      );
-    }
-
-    if (invalid.length > 0) {
-      throw unprocessable(
-        ERROR_CODES.TEMPLATE_RENDER_INVALID,
-        `The rendered content is invalid for ${invalid.length} recipient(s)`,
-        invalid.slice(0, MAX_REPORTED_ERRORS),
-      );
-    }
-
-    return { templateId: template.id, subject: template.subject ?? undefined, body: template.body };
   }
 }
 
