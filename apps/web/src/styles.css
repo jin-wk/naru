@@ -5,12 +5,12 @@
 @theme {
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif;
 
-  --color-canvas: #000000;
-  --color-surface: #0a0a0b;
-  --color-raised: #161618;
-  --color-line: #232327;
-  --color-ink: #ededef;
-  --color-muted: #8f9098;
+  --color-canvas: #222226;
+  --color-surface: #2a2a2f;
+  --color-raised: #35353b;
+  --color-line: #4a4a52;
+  --color-ink: #f3f3f5;
+  --color-muted: #b4b5bd;
   /* 주요 버튼은 흰 바탕에 검은 글자다. 색은 상태와 차트에만 쓴다. */
   --color-accent: #ededef;
   --color-accent-strong: #ffffff;
