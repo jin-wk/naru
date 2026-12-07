@@ -50,3 +50,21 @@
 3. Template 엔진 (Handlebars 등)과 채널별 렌더링 범위
 4. Email `DELIVERED` 상태를 Resend webhook으로 받을지 (Phase 4 이후)
 5. 로컬 개발 DB: Neon branch vs Docker PG
+
+## 나중에 할 것 (보류)
+
+하기로 했지만 지금은 하지 않는 일. 끝나면 지우거나 위 Phase에 옮긴다.
+
+### 기능
+- **다른 메일 서비스 지원**: 지금 Email은 Resend만 쓴다(`packages/provider-sdk/src/email.provider.ts`, 채널마다 `apiKey`와 `from`). SES, SMTP 등은 어댑터와 채널 종류를 추가하는 방식으로 확장한다.
+- **과금**: 결제 대행사, 과금 단위, 플랜을 정해야 한다. 월 상한은 조직별 값(`monthly_delivery_limit`)만 있고 플랜별 값은 없다.
+- **캠페인 실패 알림**: 지금은 실행 기록에만 남는다. Webhook 이벤트 등으로 알린다.
+- **캠페인 API Key 엔드포인트와 SDK**: 지금은 대시보드(Clerk)에서만 다룬다.
+- **Slack/Discord DM**: 사용자 ID로 보내기. 필요한 고객이 생기면 Provider에서 `to`가 있을 때만 그 사용자에게 보내는 갈래를 추가한다(Telegram이 같은 방식으로 이미 `to`를 쓴다).
+- **멤버 초대**, 대시보드의 사용량 표시, 캠페인 받는 사람을 연락처 목록으로 분리.
+
+### 운영
+- **Neon DB 마이그레이션 적용**: `batch`, `usage_limit`, `campaign` 세 개가 아직 적용되지 않았다.
+- **실제 Provider 발송 검증**: Resend, Slack, Discord, Telegram 실서버로는 아직 보내 보지 않았다(로컬 sink로만 확인).
+- **Resend API 키 교체**: 과거에 키가 출력에 노출된 적이 있어 교체를 권장했고, 교체 여부는 확인하지 않았다.
+- 로컬 커밋 푸시.
