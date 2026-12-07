@@ -12,7 +12,7 @@ import { formatDate, formatRelative } from '../lib/format';
 import { batchesPath, queryKeys, useChannels, useTemplates } from '../lib/queries';
 import type { Batch } from '../lib/types';
 import { DateTimePicker, toLocalInput } from './date-time-picker';
-import { CHANNEL_NAMES, SendIcon } from './icons';
+import { CHANNEL_NAMES, ChannelIcon, SendIcon } from './icons';
 import { needsRecipients, recipientPlaceholder, sendsToChannel } from './recipient-notice';
 import { Select } from './select';
 import { PRESETS, readable } from './send-message';
@@ -147,7 +147,14 @@ export function SendBatch({
               options={usable.map((item) => ({
                 value: item.id,
                 label: item.name,
-                badge: CHANNEL_NAMES[item.type],
+                prefix: (
+                  <ChannelIcon
+                    type={item.type}
+                    className="size-4 shrink-0 text-muted"
+                    aria-hidden="true"
+                  />
+                ),
+                hint: CHANNEL_NAMES[item.type],
               }))}
             />
           </Field>

@@ -9,7 +9,7 @@ import { recipientsToText, WEEKDAYS } from '../lib/campaign';
 import { formatDate, formatRelative } from '../lib/format';
 import { campaignsPath, queryKeys, useChannels, useTemplates } from '../lib/queries';
 import type { Campaign, CampaignFrequency } from '../lib/types';
-import { CHANNEL_NAMES } from './icons';
+import { CHANNEL_NAMES, ChannelIcon } from './icons';
 import {
   ChannelAudience,
   needsRecipients,
@@ -217,7 +217,14 @@ export function CampaignForm({
               options={usable.map((item) => ({
                 value: item.id,
                 label: item.name,
-                badge: CHANNEL_NAMES[item.type],
+                prefix: (
+                  <ChannelIcon
+                    type={item.type}
+                    className="size-4 shrink-0 text-muted"
+                    aria-hidden="true"
+                  />
+                ),
+                hint: CHANNEL_NAMES[item.type],
               }))}
             />
           </Field>

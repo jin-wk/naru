@@ -1,11 +1,23 @@
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { compactControlClass, controlClass } from './ui';
 
 export interface SelectOption {
   value: string;
   label: string;
-  /** 이름 옆에 작게 붙는 표시. 채널 종류 같은 보조 정보에 쓴다. */
+  /** 이름 뒤에 작게 붙는 표시. "이 브라우저" 같은 보조 정보에 쓴다. */
   badge?: string;
+  /** 이름 앞의 아이콘. 이름보다 먼저 눈에 들어와야 하는 종류 구분에 쓴다. */
+  prefix?: ReactNode;
+  /** 이름과 떨어져 오른쪽에 흐리게 붙는 글자. 아이콘의 뜻을 글로도 알려준다. */
+  hint?: string;
 }
 
 const LIST_MAX_HEIGHT = 288;
@@ -36,7 +48,7 @@ function placementOf(trigger: HTMLElement, compact: boolean): Placement {
 }
 
 const haystack = (option: SelectOption) =>
-  `${option.label} ${option.label.replaceAll('_', ' ')} ${option.badge ?? ''}`.toLowerCase();
+  `${option.label} ${option.label.replaceAll('_', ' ')} ${option.badge ?? ''} ${option.hint ?? ''}`.toLowerCase();
 
 /**
  * 앱 디자인에 맞춘 선택 상자. 키보드(↑↓ Home End Enter Esc, 글자 입력)와 스크린 리더를 지원한다.
@@ -241,10 +253,12 @@ export function Select({
         onKeyDown={onKeyDown}
         className={`${compact ? compactControlClass : controlClass} flex items-center justify-between gap-2 text-left disabled:opacity-50`}
       >
-        <span className={`flex min-w-0 items-center gap-2 ${selected ? '' : 'text-muted'}`}>
+        <span className={`flex min-w-0 flex-1 items-center gap-2 ${selected ? '' : 'text-muted'}`}>
+          {selected?.prefix}
           <span className="truncate">{selected?.label ?? placeholder}</span>
           {selected?.badge && <Badge>{selected.badge}</Badge>}
         </span>
+        {selected?.hint && <span className="shrink-0 text-xs text-muted">{selected.hint}</span>}
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
@@ -290,7 +304,7 @@ export function Select({
             id={listId}
             role="listbox"
             aria-label={label}
-            className="overflow-y-auto py-1"
+            className="overflow-y-auto"
             style={{ maxHeight: placement.maxHeight }}
           >
             {shown.length === 0 ? (
@@ -307,28 +321,34 @@ export function Select({
                   onMouseMove={() => setActive(index)}
                   onClick={() => pick(option)}
                   onKeyDown={undefined}
-                  className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-1.5 text-sm ${
+                  className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-sm ${
                     index === active ? 'bg-line/60' : ''
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
+                    {option.prefix}
                     <span className="truncate">{option.label}</span>
                     {option.badge && <Badge>{option.badge}</Badge>}
                   </span>
-                  {option.value === value && (
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 20 20"
-                      className="size-4 shrink-0 text-ink"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="m4.5 10.5 3.5 3.5 7.5-8" />
-                    </svg>
+                  {option.hint && (
+                    <span className="ml-auto shrink-0 text-xs text-muted">{option.hint}</span>
                   )}
+                  <span className="size-4 shrink-0">
+                    {option.value === value && (
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 20"
+                        className="size-4 shrink-0 text-ink"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="m4.5 10.5 3.5 3.5 7.5-8" />
+                      </svg>
+                    )}
+                  </span>
                 </div>
               ))
             )}
