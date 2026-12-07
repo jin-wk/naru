@@ -42,7 +42,13 @@ export async function analyticsScenarios(h) {
     h.call(`/v1/analytics/usage?projectId=${project.id}&${query}`, options);
   const day = await usage('range=24h');
   assert.equal(day.messages, 3);
-  assert.deepEqual(day.totals, { succeeded: 2, failed: 2, inProgress: 0, canceled: 0 });
+  assert.deepEqual(day.totals, {
+    succeeded: 2,
+    failed: 2,
+    inProgress: 0,
+    scheduled: 0,
+    canceled: 0,
+  });
   assert.equal(day.series.length, 24);
   assert.deepEqual(
     [day.series.at(-1), day.series.at(-2)].reduce((sum, b) => sum + b.succeeded + b.failed, 0),
@@ -93,7 +99,10 @@ export async function analyticsScenarios(h) {
     async () => (await h.call(`${base}/${twice.id}`)).status === 'FAILED',
   );
   const failing = async () => (await usage('range=24h')).recentFailures.map((f) => f.messageId);
-  assert.deepEqual(await failing(), [twice.id, third.id, second.id]);
+  // second와 third는 거의 동시에 실패해 둘의 순서는 Worker 처리 순서에 달려 있다.
+  const [latest, ...earlier] = await failing();
+  assert.equal(latest, twice.id);
+  assert.deepEqual(earlier.sort(), [second.id, third.id].sort());
   await h.call(`/v1/channels/${broken}`, { method: 'PATCH', body: { enabled: false } });
   assert.deepEqual(await failing(), [twice.id]);
   h.check('recent failures', 'one row per message, only retryable channels');

@@ -17,11 +17,15 @@ export const usageQuerySchema = z.object({
 });
 export type UsageQuery = z.infer<typeof usageQuerySchema>;
 
-/** Delivery 수. succeeded는 발송됨과 전달됨, inProgress는 아직 결과가 정해지지 않은 것. */
+/**
+ * Delivery 수. succeeded는 발송됨과 전달됨, inProgress는 아직 결과가 정해지지 않은 것,
+ * scheduled는 예약 시각을 기다리는 것.
+ */
 export interface DeliveryCounts {
   succeeded: number;
   failed: number;
   inProgress: number;
+  scheduled: number;
   canceled: number;
 }
 

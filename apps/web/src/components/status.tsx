@@ -1,5 +1,6 @@
-import { channelLabel } from '../lib/format';
-import type { Attempt, Delivery, DeliveryStatus, MessageStatus } from '../lib/types';
+import { channelLabel, formatDate } from '../lib/format';
+import { isScheduled } from '../lib/queries';
+import type { Attempt, Delivery, DeliveryStatus, Message, MessageStatus } from '../lib/types';
 import { ChannelIcon } from './icons';
 import { Badge } from './ui';
 
@@ -28,6 +29,19 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS }) {
   const [label, tone] = STATUS[status];
 
   return <Badge tone={tone}>{label}</Badge>;
+}
+
+/** 예약을 기다리는 메시지는 '대기' 대신 예약 시각과 함께 보여준다. */
+export function MessageStatusBadge({ message }: { message: Message }) {
+  if (isScheduled(message)) {
+    return (
+      <span title={`${formatDate(message.scheduledAt)}에 보냅니다`}>
+        <Badge tone="blue">예약됨</Badge>
+      </span>
+    );
+  }
+
+  return <StatusBadge status={message.status} />;
 }
 
 const TONE_STYLES: Record<Tone, string> = {

@@ -85,6 +85,7 @@ export interface Message {
   subject: string | null;
   body: string;
   metadata: Record<string, unknown> | null;
+  scheduledAt: string | null;
   createdAt: string;
   deliveries: Delivery[];
 }

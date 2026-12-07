@@ -157,6 +157,8 @@ export class Reconciler implements OnApplicationBootstrap, OnModuleDestroy {
           { status: { in: ['PENDING', 'QUEUED'] } },
           { status: 'RETRY_WAIT', nextAttemptAt: { lt: cutoff } },
         ],
+        // 예약을 기다리는 Delivery는 갱신되지 않으므로, 빼지 않으면 매번 앞자리를 차지해 다른 후보를 막는다.
+        message: { OR: [{ scheduledAt: null }, { scheduledAt: { lt: cutoff } }] },
       },
       include: { channel: true },
       orderBy: { updatedAt: 'asc' },

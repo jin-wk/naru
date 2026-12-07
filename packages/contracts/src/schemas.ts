@@ -100,6 +100,9 @@ export const MESSAGE_LIMITS = { subject: 200, text: 10_000 } as const;
 
 export const MAX_VARIABLES = 50;
 
+/** 예약은 이 기간 안으로만 받는다. 오래 쌓인 예약은 내용과 채널이 낡기 쉽다. */
+export const MAX_SCHEDULE_DAYS = 30;
+
 /** 내용은 text를 직접 주거나 templateId + variables로 만든다. */
 export const createMessageSchema = z
   .object({
@@ -113,6 +116,8 @@ export const createMessageSchema = z
       })
       .optional(),
     metadata: z.record(z.string(), z.unknown()).optional(),
+    /** 이 시각에 보낸다. 미래여야 하며 범위는 API에서 현재 시각과 비교해 검사한다. */
+    scheduledAt: z.iso.datetime({ offset: true }).optional(),
     targets: z
       .array(
         z.object({
@@ -145,7 +150,7 @@ export const idempotencyKeySchema = z
 export const listMessagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().min(1).optional(),
-  state: z.enum(['succeeded', 'failed', 'in_progress']).optional(),
+  state: z.enum(['succeeded', 'failed', 'in_progress', 'scheduled']).optional(),
   channelId: z.string().min(1).optional(),
   /** 메시지 ID, 제목, 본문, 받는 사람에서 찾는다 */
   q: z.string().trim().min(1).max(200).optional(),

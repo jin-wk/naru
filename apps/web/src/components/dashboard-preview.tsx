@@ -38,6 +38,7 @@ function example(): Usage {
     succeeded,
     failed,
     inProgress: index === HOURS.length - 1 ? 3 : 0,
+    scheduled: 0,
     canceled: 0,
   }));
   const sum = (key: keyof DeliveryCounts) => series.reduce((total, item) => total + item[key], 0);
@@ -45,6 +46,7 @@ function example(): Usage {
     succeeded: sum('succeeded'),
     failed: sum('failed'),
     inProgress: sum('inProgress'),
+    scheduled: 0,
     canceled: 0,
   };
 

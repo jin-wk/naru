@@ -2,7 +2,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { SendIcon } from '../components/icons';
 import { SendMessage } from '../components/send-message';
-import { RouteChips, StatusBadge } from '../components/status';
+import { MessageStatusBadge, RouteChips } from '../components/status';
 import {
   Button,
   compactControlClass,
@@ -15,7 +15,8 @@ import {
   Surface,
 } from '../components/ui';
 import { channelLabel, formatDate, formatRelative } from '../lib/format';
-import { type MessageFilters, useChannels, useMessages } from '../lib/queries';
+import { isScheduled, type MessageFilters, useChannels, useMessages } from '../lib/queries';
+import type { Message } from '../lib/types';
 
 export function MessagesPage() {
   const { projectId } = useParams({ from: '/projects/$projectId/messages' });
@@ -53,6 +54,7 @@ const STATES = [
   { value: 'succeeded', label: '완료' },
   { value: 'failed', label: '실패' },
   { value: 'in_progress', label: '진행 중' },
+  { value: 'scheduled', label: '예약' },
 ] as const;
 
 function Filters({
@@ -166,20 +168,22 @@ function History({
                     {/* 좁은 화면에서는 경로와 시각을 제목 아래에 둔다 */}
                     <div className="mt-2 space-y-1.5 md:hidden">
                       <RouteChips deliveries={message.deliveries} />
-                      <p className="text-xs text-muted">{formatRelative(message.createdAt)}</p>
+                      <p className="text-xs text-muted">
+                        <SentAt message={message} />
+                      </p>
                     </div>
                   </td>
                   <td className="min-w-52 max-md:hidden">
                     <RouteChips deliveries={message.deliveries} />
                   </td>
                   <td>
-                    <StatusBadge status={message.status} />
+                    <MessageStatusBadge message={message} />
                   </td>
                   <td
                     className="whitespace-nowrap text-muted max-md:hidden"
-                    title={formatDate(message.createdAt)}
+                    title={formatDate(message.scheduledAt ?? message.createdAt)}
                   >
-                    {formatRelative(message.createdAt)}
+                    <SentAt message={message} />
                   </td>
                 </tr>
               ))}
@@ -198,4 +202,13 @@ function History({
       )}
     </>
   );
+}
+
+/** 예약 중이면 보낼 시각까지 남은 시간을, 아니면 접수한 지 얼마나 됐는지를 보여준다. */
+function SentAt({ message }: { message: Message }) {
+  if (isScheduled(message)) {
+    return <>{formatRelative(message.scheduledAt)} 예정</>;
+  }
+
+  return <>{formatRelative(message.createdAt)}</>;
 }

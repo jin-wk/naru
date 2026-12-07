@@ -24,6 +24,7 @@ import { Redis } from 'ioredis';
 import { analyticsScenarios } from './analytics.mjs';
 import { channelScenarios } from './channels.mjs';
 import { dashboardMessageScenarios } from './dashboard-messages.mjs';
+import { scheduledScenarios } from './scheduled.mjs';
 import { templateScenarios } from './templates.mjs';
 import { webhookScenarios } from './webhooks.mjs';
 
@@ -413,6 +414,19 @@ async function scenarios() {
     stop,
     startWorker,
   });
+  await scheduledScenarios({
+    sink: SINK,
+    prisma,
+    redis,
+    slackQueue,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
+    sinkRequests,
+  });
   await channelScenarios({
     sink: SINK,
     slackQueue,
@@ -426,7 +440,7 @@ async function scenarios() {
   });
 
   const unfinished = await prisma.delivery.count({
-    where: { status: { notIn: ['SENT', 'FAILED'] } },
+    where: { status: { notIn: ['SENT', 'FAILED', 'CANCELED'] } },
   });
   assert.equal(unfinished, 0);
   check('all deliveries', 'terminal');

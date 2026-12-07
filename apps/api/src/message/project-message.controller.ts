@@ -82,6 +82,17 @@ export class ProjectMessageController {
     return this.messages.retry(await this.scope(tenant, projectId), messageId);
   }
 
+  @ApiOperation({ summary: '예약 발송 취소 (예약 시각 전에만)' })
+  @Post(':messageId/cancel')
+  @HttpCode(200)
+  async cancel(
+    @CurrentTenant() tenant: TenantContext,
+    @Param('projectId') projectId: string,
+    @Param('messageId') messageId: string,
+  ) {
+    return this.messages.cancel(await this.scope(tenant, projectId), messageId);
+  }
+
   private async scope(tenant: TenantContext, projectId: string): Promise<MessageScope> {
     await assertProjectInOrganization(this.prisma, tenant.organizationId, projectId);
 

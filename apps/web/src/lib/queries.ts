@@ -17,10 +17,40 @@ import type {
 } from './types';
 
 const POLL_MS = 2000;
+// 예약을 기다리는 동안에도 가끔은 다시 읽는다. 다른 곳에서 취소했을 수 있다.
+const SCHEDULED_POLL_MAX_MS = 60_000;
 
 /** 아직 결과가 정해지지 않은 메시지가 있으면 주기적으로 다시 읽는다. */
 export const isInProgress = (status: MessageStatus) =>
   status === 'PENDING' || status === 'PROCESSING';
+
+/** 예약 시각을 기다리는 중인지. 상태는 PENDING이다. */
+export const isScheduled = (message: Pick<Message, 'status' | 'scheduledAt'>) =>
+  message.status === 'PENDING' &&
+  message.scheduledAt !== null &&
+  new Date(message.scheduledAt).getTime() > Date.now();
+
+/** 처리 중이면 2초 뒤, 예약을 기다리면 예약 시각 직후(최대 1분 뒤), 끝났으면 다시 읽지 않는다. */
+function nextPoll(messages: Message[]): number | false {
+  let next: number | false = false;
+
+  for (const message of messages) {
+    if (!isInProgress(message.status)) {
+      continue;
+    }
+
+    const wait = isScheduled(message)
+      ? Math.min(
+          new Date(message.scheduledAt as string).getTime() - Date.now() + POLL_MS,
+          SCHEDULED_POLL_MAX_MS,
+        )
+      : POLL_MS;
+
+    next = next === false ? wait : Math.min(next, wait);
+  }
+
+  return next;
+}
 
 export const queryKeys = {
   me: ['me'] as const,
@@ -71,7 +101,7 @@ export function useChannels(projectId: string) {
 export const messagesPath = (projectId: string) => `/v1/projects/${projectId}/messages`;
 
 export interface MessageFilters {
-  state?: 'succeeded' | 'failed' | 'in_progress';
+  state?: 'succeeded' | 'failed' | 'in_progress' | 'scheduled';
   channelId?: string;
   q?: string;
 }
@@ -94,13 +124,8 @@ export function useMessages(projectId: string, filters: MessageFilters = {}) {
     },
     initialPageParam: '',
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    refetchInterval: (query) => {
-      const open = query.state.data?.pages.some((page) =>
-        page.data.some((message) => isInProgress(message.status)),
-      );
-
-      return open ? POLL_MS : false;
-    },
+    refetchInterval: (query) =>
+      nextPoll(query.state.data?.pages.flatMap((page) => page.data) ?? []),
   });
 }
 
@@ -110,8 +135,7 @@ export function useMessage(projectId: string, messageId: string) {
   return useQuery({
     queryKey: queryKeys.message(projectId, messageId),
     queryFn: () => api<MessageDetail>(`${messagesPath(projectId)}/${messageId}`),
-    refetchInterval: (query) =>
-      query.state.data && isInProgress(query.state.data.status) ? POLL_MS : false,
+    refetchInterval: (query) => (query.state.data ? nextPoll([query.state.data]) : false),
   });
 }
 

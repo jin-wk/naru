@@ -1,8 +1,8 @@
-import type { CreateMessageInput } from '@notifyhub/contracts';
+import { type CreateMessageInput, MAX_SCHEDULE_DAYS } from '@notifyhub/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { useApi } from '../lib/api';
+import { ApiError, useApi } from '../lib/api';
 import { messagesPath, queryKeys, useChannels, useTemplates } from '../lib/queries';
 import type { Channel, Message, Template } from '../lib/types';
 import { CHANNEL_NAMES, ChannelIcon, SendIcon } from './icons';
@@ -17,6 +17,29 @@ import {
   QueryState,
   TextField,
 } from './ui';
+
+/** datetime-local 입력이 쓰는 형식(브라우저 시간대의 YYYY-MM-DDTHH:mm) */
+function localInput(date: Date) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+
+  return local.toISOString().slice(0, 16);
+}
+
+/** 보낼 시각이 거절되면 이유를 한국어로 바꿔 보여준다. 그 밖의 오류는 그대로 둔다. */
+function readable(error: unknown) {
+  const [detail] =
+    error instanceof ApiError && Array.isArray(error.details)
+      ? (error.details as { path?: string[] }[])
+      : [];
+
+  if (detail?.path?.[0] === 'scheduledAt') {
+    return new Error(
+      `보낼 시각은 지금 이후, ${MAX_SCHEDULE_DAYS}일 이내여야 합니다. 시각을 다시 골라 주세요.`,
+    );
+  }
+
+  return error;
+}
 
 /** 패널을 닫아도 작성하던 내용과 Idempotency-Key는 남는다. */
 export function SendMessage({
@@ -38,6 +61,7 @@ export function SendMessage({
   const template = templates.data?.data.find((item) => item.id === templateId);
   // 같은 내용을 다시 제출하면(연타, 응답 유실) 한 번만 생성된다. 내용을 바꾸면 새 키가 된다.
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [later, setLater] = useState(false);
 
   const send = useMutation({
     mutationFn: (body: CreateMessageInput) =>
@@ -85,6 +109,9 @@ export function SendMessage({
             const data = new FormData(event.currentTarget);
 
             send.mutate({
+              scheduledAt: later
+                ? new Date(String(data.get('scheduledAt'))).toISOString()
+                : undefined,
               ...(template
                 ? { templateId: template.id, variables: readVariables(data, template.variables) }
                 : {
@@ -162,10 +189,31 @@ export function SendMessage({
               </Field>
             </>
           )}
-          <ErrorMessage error={send.error} />
+          <div className="space-y-3 border-t border-line pt-4">
+            <label className="flex items-center gap-2.5 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-4 accent-accent"
+                checked={later}
+                onChange={(event) => setLater(event.target.checked)}
+              />
+              나중에 보내기
+            </label>
+            {later && (
+              <TextField
+                label={`보낼 시각 (${MAX_SCHEDULE_DAYS}일 이내)`}
+                name="scheduledAt"
+                type="datetime-local"
+                required
+                min={localInput(new Date(Date.now() + 60_000))}
+                max={localInput(new Date(Date.now() + MAX_SCHEDULE_DAYS * 86_400_000))}
+              />
+            )}
+          </div>
+          <ErrorMessage error={readable(send.error)} />
           <Button type="submit" disabled={send.isPending || selected.length === 0}>
             <SendIcon />
-            보내기
+            {later ? '예약하기' : '보내기'}
           </Button>
         </form>
       </QueryState>

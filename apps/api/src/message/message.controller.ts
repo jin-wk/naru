@@ -50,6 +50,13 @@ export class MessageController {
     return this.messages.retry(auth, messageId);
   }
 
+  @ApiOperation({ summary: '예약 발송 취소 (예약 시각 전에만)' })
+  @Post(':messageId/cancel')
+  @HttpCode(200)
+  cancel(@CurrentApiKey() auth: ApiKeyContext, @Param('messageId') messageId: string) {
+    return this.messages.cancel(auth, messageId);
+  }
+
   @ApiOperation({ summary: '메시지 목록 (cursor 페이지네이션)' })
   @Get()
   list(

@@ -8,7 +8,9 @@ import {
 import { type DeliveryStatus, Prisma, PrismaService } from '@notifyhub/database';
 import { assertProjectInOrganization } from '../common/project.js';
 
-const GROUPS: Record<DeliveryStatus, keyof DeliveryCounts> = {
+/** SCHEDULED는 DB 상태가 아니라, 예약 시각을 기다리는 PENDING을 집계에서 나눈 것이다. */
+const GROUPS: Record<DeliveryStatus | 'SCHEDULED', keyof DeliveryCounts> = {
+  SCHEDULED: 'scheduled',
   PENDING: 'inProgress',
   QUEUED: 'inProgress',
   SENDING: 'inProgress',
@@ -19,12 +21,18 @@ const GROUPS: Record<DeliveryStatus, keyof DeliveryCounts> = {
   CANCELED: 'canceled',
 };
 
-const emptyCounts = (): DeliveryCounts => ({ succeeded: 0, failed: 0, inProgress: 0, canceled: 0 });
+const emptyCounts = (): DeliveryCounts => ({
+  succeeded: 0,
+  failed: 0,
+  inProgress: 0,
+  scheduled: 0,
+  canceled: 0,
+});
 
 interface Row {
   bucket: number;
   channelId: string;
-  status: DeliveryStatus;
+  status: DeliveryStatus | 'SCHEDULED';
   count: number;
   lastAcceptedAt: Date;
 }
@@ -47,7 +55,7 @@ export class AnalyticsService {
     const inRange = { organizationId, projectId, createdAt: { gte: fromDate, lt: toDate } };
 
     const [rows, messages, p95AttemptMs, channels, failures] = await Promise.all([
-      this.countDeliveries(organizationId, projectId, from, to, bucketSeconds),
+      this.countDeliveries(organizationId, projectId, from, to, bucketSeconds, now),
       this.prisma.message.count({ where: inRange }),
       this.attemptP95(organizationId, projectId, from, to),
       this.prisma.channel.findMany({
@@ -145,11 +153,17 @@ export class AnalyticsService {
     from: number,
     to: number,
     bucketSeconds: number,
+    now: number,
   ) {
     return this.prisma.$queryRaw<Row[]>`
       SELECT floor((extract(epoch FROM m.created_at) - ${from}::bigint) / ${bucketSeconds}::int)::int AS "bucket",
              d.channel_id AS "channelId",
-             d.status::text AS "status",
+             CASE
+               WHEN d.status = 'PENDING'
+                 AND m.scheduled_at > to_timestamp(${now}::bigint) AT TIME ZONE 'UTC'
+               THEN 'SCHEDULED'
+               ELSE d.status::text
+             END AS "status",
              count(*)::int AS "count",
              max(m.created_at) AS "lastAcceptedAt"
       FROM message m

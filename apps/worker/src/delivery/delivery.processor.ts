@@ -308,6 +308,8 @@ function claimable(deliveryId: string, organizationId: string): Prisma.DeliveryW
     status: { in: ['PENDING', 'QUEUED', 'RETRY_WAIT'] },
     // 재시도 대기 시간이 지나기 전에는 남아 있던 작업이 와도 발송하지 않는다.
     OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }],
+    // 예약 시각 전에 작업이 오면 건너뛴다. 일찍 보내는 것은 되돌릴 수 없다.
+    message: { OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date() } }] },
   };
 }
 

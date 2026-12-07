@@ -163,8 +163,8 @@ tests/
 
 | 인증 | 엔드포인트 |
 |---|---|
-| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/projects/:projectId/messages`(발송·조회·재시도), `/v1/templates`, `GET /v1/analytics/usage`, `/v1/webhooks`(아래 Phase 3) |
-| API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry` |
+| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/projects/:projectId/messages`(발송·조회·재시도·예약 취소), `/v1/templates`, `GET /v1/analytics/usage`, `/v1/webhooks`(아래 Phase 3) |
+| API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry`, `POST /v1/messages/:id/cancel` |
 
 Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker도 Phase 2에는 없었습니다.
 
@@ -292,6 +292,36 @@ const valid =
 
 멤버 초대는 이후 단계로 미뤘습니다.
 
+## 현재 구현된 것 (Phase 5 진행 중: 예약 발송)
+
+`POST /v1/messages`에 `scheduledAt`(ISO 8601, 시간대 포함)을 넣으면 그 시각에 보냅니다.
+
+```json
+{ "text": "점검 안내", "scheduledAt": "2026-12-08T09:00:00+09:00", "targets": [{ "channelId": "..." }] }
+```
+
+| 항목 | 내용 |
+|---|---|
+| 대기 방식 | 별도 스케줄러 없이 Outbox 이벤트의 `availableAt`을 예약 시각으로 둔다. 대기가 DB에 있어 Valkey를 비워도 예약이 남는다 |
+| 범위 | 미래이고 30일 이내. 지난 시각은 즉시 발송으로 바꾸지 않고 400. 시각 검사는 Idempotency 재생 뒤에 해서, 시각이 지난 뒤 같은 키로 다시 보내도 처음 응답을 돌려준다 |
+| 조기 발송 방지 | Worker가 작업을 꺼낼 때도 예약 시각을 확인한다. 일찍 들어온 작업은 건너뛴다. 같은 jobId의 완료 기록이 남아 있으면 예약 시각의 등록이 무시되므로, Reconciler가 다시 등록한다(기본 설정에서 최대 약 75초 늦게 발송) |
+| 취소 | `POST /v1/messages/:id/cancel`(대시보드는 `/v1/projects/:projectId/messages/:id/cancel`). 예약 시각 전에만 가능하고, 남은 Outbox 이벤트를 지우고 Delivery와 메시지를 `CANCELED`로 바꾼다. 그 밖에는 409 |
+| 상태 | 별도 상태 없이 `PENDING`과 `scheduledAt`으로 판단한다. 목록 필터 `state=scheduled`, 통계는 `scheduled`로 따로 세고 진행 중에서 뺀다 |
+| 화면 | 보내기 패널의 "나중에 보내기", 목록의 예약됨 표시와 예약 필터, 상세의 예약 시각과 예약 취소. 예약 중에는 2초 대신 예약 시각까지(최대 1분) 기다렸다 다시 읽는다 |
+
+- 본문은 접수 시점의 스냅샷이라, 예약 뒤에 템플릿을 고쳐도 보낼 내용은 바뀌지 않습니다.
+- 예약 시각 전에 채널을 끄거나 지우면 그 Delivery는 `CHANNEL_DISABLED`로 실패합니다.
+- 통계는 접수 시각 기준이라, 예약 메시지는 접수한 구간에 잡힙니다.
+- Reconciler는 예약을 기다리는 Delivery를 후보에서 뺍니다. 빼지 않으면 갱신되지 않는 예약 건이 매번 앞자리 100개를 차지해, 정말 유실된 발송을 찾지 못합니다. E2E에서 먼 예약 150건과 유실 1건으로 확인했고, 이 조건을 빼면 테스트가 실패합니다.
+
+| 장애 주입 시나리오 | 결과 |
+|---|---|
+| 예약 시각 전에 Valkey 비우기 | 시각 전에는 발송 없음, 시각 뒤 한 번만 발송 |
+| 예약 시각 전에 같은 jobId의 작업을 큐에 직접 넣기 | 시각 전에는 건너뜀, 시각 뒤 한 번만 발송 |
+| 지난 시각, 31일 뒤, 잘못된 형식 | 400 |
+| 취소 | `CANCELED`, Outbox 이벤트 삭제, 재취소와 이미 보낸 메시지는 409 |
+| 먼 예약 150건 + 유실된 발송 1건 | 유실 건 재등록 후 발송, 통계에서 예약 150건 |
+
 ## 로드맵
 
 | Phase | 내용 | 상태 |
@@ -300,7 +330,7 @@ const valid =
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
 | 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
 | 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인·템플릿·사용량 통계·Webhook 화면 | ✅ |
-| 5. Advanced | 예약·대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 📐 |
+| 5. Advanced | 예약 발송(완료), 대량 발송, 캠페인, SDK, 사용량 제한, 과금 | 🚧 |
 
 Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
 

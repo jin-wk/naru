@@ -4,7 +4,8 @@ import { successRate } from '../lib/format';
 /** 지표는 카드 여러 장이 아니라 한 면을 나눠 보여준다. */
 export function Metrics({ usage }: { usage: Usage }) {
   const { totals } = usage;
-  const deliveries = totals.succeeded + totals.failed + totals.inProgress + totals.canceled;
+  const deliveries =
+    totals.succeeded + totals.failed + totals.inProgress + totals.scheduled + totals.canceled;
   const items = [
     {
       label: '접수 메시지',
@@ -22,7 +23,14 @@ export function Metrics({ usage }: { usage: Usage }) {
       note: '최종 실패',
       bad: totals.failed > 0,
     },
-    { label: '진행 중', value: totals.inProgress.toLocaleString(), note: '재시도 대기 포함' },
+    {
+      label: '진행 중',
+      value: totals.inProgress.toLocaleString(),
+      note:
+        totals.scheduled > 0
+          ? `예약 ${totals.scheduled.toLocaleString()}건은 제외`
+          : '재시도 대기 포함',
+    },
     {
       label: '응답 시간 p95',
       value: usage.p95AttemptMs === null ? '-' : `${usage.p95AttemptMs.toLocaleString()}ms`,

@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { BackIcon, CHANNEL_NAMES, ChannelIcon } from '../components/icons';
-import { StatusBadge, statusStyle } from '../components/status';
+import { MessageStatusBadge, StatusBadge, statusStyle } from '../components/status';
 import { Button, ErrorMessage, Loading, PageHeader, Surface } from '../components/ui';
 import { useApi } from '../lib/api';
 import { channelLabel, formatDate, formatTime } from '../lib/format';
-import { messagesPath, queryKeys, useMessage } from '../lib/queries';
+import { isScheduled, messagesPath, queryKeys, useMessage } from '../lib/queries';
 import type { MessageDetail } from '../lib/types';
 
 export function MessageDetailPage() {
@@ -18,6 +18,19 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
   const api = useApi();
   const client = useQueryClient();
   const message = useMessage(projectId, messageId);
+
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: queryKeys.usage(projectId) });
+
+    return client.invalidateQueries({ queryKey: queryKeys.messages(projectId) });
+  };
+
+  const cancel = useMutation({
+    mutationFn: () =>
+      api<MessageDetail>(`${messagesPath(projectId)}/${messageId}/cancel`, { method: 'POST' }),
+    // 그 사이 예약 시각이 지나 거절돼도 최신 상태를 보여준다.
+    onSettled: refresh,
+  });
 
   const retry = useMutation({
     mutationFn: () =>
@@ -39,6 +52,8 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
 
   const { data } = message;
   const hasFailure = data.deliveries.some((delivery) => delivery.status === 'FAILED');
+  const scheduled = isScheduled(data);
+  const accepted = `${formatDate(data.createdAt)}에 접수했습니다.`;
 
   return (
     <>
@@ -53,22 +68,38 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
 
       <PageHeader
         title="메시지 상세"
-        description={`${formatDate(data.createdAt)}에 접수했습니다.`}
+        description={
+          scheduled ? `${formatDate(data.scheduledAt)}에 보냅니다. ${accepted}` : accepted
+        }
         action={
-          hasFailure && (
-            <Button disabled={retry.isPending} onClick={() => retry.mutate()}>
-              실패한 발송 재시도
+          scheduled ? (
+            <Button
+              variant="secondary"
+              disabled={cancel.isPending}
+              onClick={() => {
+                if (window.confirm('예약을 취소할까요? 취소한 메시지는 다시 예약할 수 없습니다.')) {
+                  cancel.mutate();
+                }
+              }}
+            >
+              예약 취소
             </Button>
+          ) : (
+            hasFailure && (
+              <Button disabled={retry.isPending} onClick={() => retry.mutate()}>
+                실패한 발송 재시도
+              </Button>
+            )
           )
         }
       />
-      <ErrorMessage error={retry.error} />
+      <ErrorMessage error={retry.error ?? cancel.error} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Surface className="space-y-4 p-5">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-semibold">내용</h2>
-            <StatusBadge status={data.status} />
+            <MessageStatusBadge message={data} />
           </div>
           {data.subject && <p className="break-words text-lg font-semibold">{data.subject}</p>}
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{data.body}</p>
@@ -88,7 +119,7 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
           <ol className="route">
             {data.deliveries.map((delivery) => (
               <li key={delivery.id}>
-                <DeliveryLane delivery={delivery} />
+                <DeliveryLane delivery={delivery} scheduled={scheduled} />
               </li>
             ))}
           </ol>
@@ -98,7 +129,13 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
   );
 }
 
-function DeliveryLane({ delivery }: { delivery: MessageDetail['deliveries'][number] }) {
+function DeliveryLane({
+  delivery,
+  scheduled,
+}: {
+  delivery: MessageDetail['deliveries'][number];
+  scheduled: boolean;
+}) {
   return (
     <Surface className="p-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -129,7 +166,9 @@ function DeliveryLane({ delivery }: { delivery: MessageDetail['deliveries'][numb
       )}
 
       {delivery.attempts.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">아직 발송을 시도하지 않았습니다.</p>
+        <p className="mt-3 text-sm text-muted">
+          {scheduled ? '예약 시각이 되면 보냅니다.' : '아직 발송을 시도하지 않았습니다.'}
+        </p>
       ) : (
         // 시도는 순서가 있는 이력이라 번호를 붙인다.
         <ol className="mt-3 divide-y divide-line border-t border-line">
