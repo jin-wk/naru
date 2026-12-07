@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
+import { useState } from 'react';
 import { BackIcon, CHANNEL_NAMES, ChannelIcon } from '../components/icons';
 import { MessageStatusBadge, StatusBadge, statusStyle } from '../components/status';
-import { Button, ErrorMessage, Loading, PageHeader, Surface } from '../components/ui';
+import { Button, ErrorMessage, Loading, PageHeader, Panel, Surface } from '../components/ui';
 import { useApi } from '../lib/api';
 import { channelLabel, formatDate, formatTime } from '../lib/format';
 import { isScheduled, messagesPath, queryKeys, useMessage } from '../lib/queries';
@@ -18,6 +19,7 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
   const api = useApi();
   const client = useQueryClient();
   const message = useMessage(projectId, messageId);
+  const [confirming, setConfirming] = useState(false);
 
   const refresh = () => {
     void client.invalidateQueries({ queryKey: queryKeys.usage(projectId) });
@@ -80,11 +82,7 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
             <Button
               variant="secondary"
               disabled={cancel.isPending}
-              onClick={() => {
-                if (window.confirm('예약을 취소할까요? 취소한 메시지는 다시 예약할 수 없습니다.')) {
-                  cancel.mutate();
-                }
-              }}
+              onClick={() => setConfirming(true)}
             >
               예약 취소
             </Button>
@@ -98,6 +96,35 @@ function Detail({ projectId, messageId }: { projectId: string; messageId: string
         }
       />
       <ErrorMessage error={retry.error ?? cancel.error} />
+
+      <Panel title="예약 취소" open={confirming} onClose={() => setConfirming(false)}>
+        <p className="text-sm">
+          {formatDate(data.scheduledAt)}에 보내기로 한 메시지를 취소합니다. 취소한 메시지는 다시
+          예약할 수 없습니다.
+        </p>
+        <Surface className="space-y-1 p-4">
+          {data.subject && <p className="break-words font-semibold">{data.subject}</p>}
+          <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted">
+            {data.body}
+          </p>
+          <p className="pt-1 text-xs text-muted">
+            {data.deliveries.map((delivery) => channelLabel(delivery.channel.name)).join(', ')}
+          </p>
+        </Surface>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="danger"
+            className="border border-bad/40"
+            disabled={cancel.isPending}
+            onClick={() => cancel.mutate(undefined, { onSettled: () => setConfirming(false) })}
+          >
+            예약 취소하기
+          </Button>
+          <Button variant="secondary" onClick={() => setConfirming(false)}>
+            돌아가기
+          </Button>
+        </div>
+      </Panel>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Surface className="space-y-4 p-5">
