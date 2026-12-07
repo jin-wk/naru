@@ -33,6 +33,13 @@ export const BatchIcon = (props: Props) => (
   </Icon>
 );
 
+/** 되풀이: 돌아오는 두 화살표 */
+export const CampaignIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4" />
+  </Icon>
+);
+
 export const SendIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z" />

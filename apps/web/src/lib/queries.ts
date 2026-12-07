@@ -4,6 +4,8 @@ import { useApi } from './api';
 import type {
   ApiKey,
   Batch,
+  Campaign,
+  CampaignRun,
   Channel,
   List,
   Me,
@@ -61,6 +63,7 @@ export const queryKeys = {
   templates: (projectId: string) => ['templates', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   batches: (projectId: string) => ['batches', projectId] as const,
+  campaigns: (projectId: string) => ['campaigns', projectId] as const,
   usage: (projectId: string) => ['usage', projectId] as const,
   quota: ['quota'] as const,
   webhooks: (projectId: string) => ['webhooks', projectId] as const,
@@ -189,6 +192,61 @@ export function useBatch(projectId: string, batchId: string) {
     queryKey: [...queryKeys.batches(projectId), batchId],
     queryFn: () => api<Batch>(`${batchesPath(projectId)}/${batchId}`),
     refetchInterval: (query) => (query.state.data ? nextBatchPoll([query.state.data]) : false),
+  });
+}
+
+export const campaignsPath = (projectId: string) => `/v1/projects/${projectId}/campaigns`;
+
+/** 예정 시각이 지나면 Worker가 실행한 결과를 보려고 느슨하게 다시 읽는다. */
+const CAMPAIGN_POLL_MS = 30_000;
+
+export function useCampaigns(projectId: string) {
+  const api = useApi();
+
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.campaigns(projectId), 'list'],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: '20' });
+
+      if (pageParam) {
+        params.set('cursor', pageParam);
+      }
+
+      return api<Page<Campaign>>(`${campaignsPath(projectId)}?${params}`);
+    },
+    initialPageParam: '',
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    refetchInterval: CAMPAIGN_POLL_MS,
+  });
+}
+
+export function useCampaign(projectId: string, campaignId: string) {
+  const api = useApi();
+
+  return useQuery({
+    queryKey: [...queryKeys.campaigns(projectId), campaignId],
+    queryFn: () => api<Campaign>(`${campaignsPath(projectId)}/${campaignId}`),
+    refetchInterval: CAMPAIGN_POLL_MS,
+  });
+}
+
+export function useCampaignRuns(projectId: string, campaignId: string) {
+  const api = useApi();
+
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.campaigns(projectId), campaignId, 'runs'],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: '20' });
+
+      if (pageParam) {
+        params.set('cursor', pageParam);
+      }
+
+      return api<Page<CampaignRun>>(`${campaignsPath(projectId)}/${campaignId}/runs?${params}`);
+    },
+    initialPageParam: '',
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    refetchInterval: CAMPAIGN_POLL_MS,
   });
 }
 

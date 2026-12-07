@@ -3,6 +3,8 @@ import { Shell } from './components/shell';
 import { ApiKeysPage } from './pages/api-keys';
 import { BatchDetailPage } from './pages/batch-detail';
 import { BatchesPage } from './pages/batches';
+import { CampaignDetailPage } from './pages/campaign-detail';
+import { CampaignsPage } from './pages/campaigns';
 import { ChannelsPage } from './pages/channels';
 import { MessageDetailPage } from './pages/message-detail';
 import { MessagesPage } from './pages/messages';
@@ -55,6 +57,18 @@ const batchRoute = createRoute({
   component: BatchDetailPage,
 });
 
+const campaignsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/campaigns',
+  component: CampaignsPage,
+});
+
+const campaignRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/campaigns/$campaignId',
+  component: CampaignDetailPage,
+});
+
 const templatesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects/$projectId/templates',
@@ -80,6 +94,8 @@ export const routeTree = rootRoute.addChildren([
   messageRoute,
   batchesRoute,
   batchRoute,
+  campaignsRoute,
+  campaignRoute,
   channelsRoute,
   templatesRoute,
   apiKeysRoute,

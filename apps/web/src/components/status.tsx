@@ -4,6 +4,7 @@ import type {
   Attempt,
   Batch,
   BatchStatus,
+  CampaignRunStatus,
   Delivery,
   DeliveryStatus,
   Message,
@@ -47,6 +48,18 @@ const BATCH_STATUS: Record<BatchStatus, [string, Tone]> = {
   COMPLETED_WITH_FAILURES: ['일부 실패', 'amber'],
   CANCELED: ['취소', 'gray'],
 };
+
+const RUN_STATUS: Record<CampaignRunStatus, [string, Tone]> = {
+  CREATED: ['실행됨', 'green'],
+  SKIPPED: ['건너뜀', 'amber'],
+  FAILED: ['실패', 'red'],
+};
+
+export function CampaignRunBadge({ status }: { status: CampaignRunStatus }) {
+  const [label, tone] = RUN_STATUS[status];
+
+  return <Badge tone={tone}>{label}</Badge>;
+}
 
 export function BatchStatusBadge({ status }: { status: BatchStatus }) {
   const [label, tone] = BATCH_STATUS[status];

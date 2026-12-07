@@ -158,3 +158,44 @@ export interface Batch {
   canceledAt: string | null;
   createdAt: string;
 }
+
+export type CampaignFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY';
+
+/** 정해진 일정마다 같은 받는 사람 목록에 보내는 반복 대량 발송. 목록에는 받는 사람이 없고 상세에만 있다. */
+export interface Campaign {
+  id: string;
+  name: string;
+  channelId: string;
+  templateId: string | null;
+  subject: string | null;
+  text: string | null;
+  /** 템플릿 변수의 기본값. 받는 사람이 없는 캠페인(Slack/Discord)은 이 값으로 채운다. */
+  variables: Record<string, string> | null;
+  frequency: CampaignFrequency;
+  /** 현지 시각 HH:MM */
+  time: string;
+  /** IANA 시간대 */
+  timezone: string;
+  /** 1=월 … 7=일 */
+  weekdays: number[];
+  dayOfMonth: number | null;
+  enabled: boolean;
+  nextRunAt: string | null;
+  recipientCount: number;
+  recipients?: { to: string; variables?: Record<string, string> }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CampaignRunStatus = 'CREATED' | 'SKIPPED' | 'FAILED';
+
+/** 예정 시각 하나의 결과. 실행되지 못한 것도 남는다. */
+export interface CampaignRun {
+  id: string;
+  occurrenceAt: string;
+  status: CampaignRunStatus;
+  reason: string | null;
+  detail: Record<string, unknown> | null;
+  batchId: string | null;
+  createdAt: string;
+}

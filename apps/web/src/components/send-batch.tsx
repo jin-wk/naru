@@ -12,7 +12,8 @@ import { formatDate, formatRelative } from '../lib/format';
 import { batchesPath, queryKeys, useChannels, useTemplates } from '../lib/queries';
 import type { Batch } from '../lib/types';
 import { DateTimePicker, toLocalInput } from './date-time-picker';
-import { SendIcon } from './icons';
+import { CHANNEL_NAMES, SendIcon } from './icons';
+import { needsRecipients, recipientPlaceholder, sendsToChannel } from './recipient-notice';
 import { PRESETS, readable } from './send-message';
 import { TemplatePreview } from './template-fields';
 import {
@@ -49,10 +50,13 @@ export function SendBatch({
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [later, setLater] = useState(false);
   const [scheduledAt, setScheduledAt] = useState('');
-  const usable = channels.data?.data.filter((channel) => channel.enabled) ?? [];
+  // Slack/Discord는 채널 하나로 1건이라 대량 발송이 의미 없다. 메시지 보내기를 쓴다.
+  const usable =
+    channels.data?.data.filter((item) => item.enabled && !sendsToChannel(item.type)) ?? [];
   const channel = usable.find((item) => item.id === channelId) ?? usable[0];
   const template = templates.data?.data.find((item) => item.id === templateId);
-  const parsed = parseRecipients(list, template?.variables ?? []);
+  const names = template?.variables ?? [];
+  const parsed = parseRecipients(list, names);
   const tooMany = parsed.recipients.length > MAX_BATCH_RECIPIENTS;
   const scheduledDate = scheduledAt ? new Date(scheduledAt) : null;
   const scheduledIso =
@@ -78,7 +82,7 @@ export function SendBatch({
 
   const ready =
     Boolean(channel) &&
-    parsed.recipients.length > 0 &&
+    (parsed.recipients.length > 0 || !needsRecipients(channel?.type)) &&
     parsed.errors.length === 0 &&
     !tooMany &&
     !(later && !scheduledIso);
@@ -123,10 +127,17 @@ export function SendBatch({
                     subject: String(data.get('subject')).trim() || undefined,
                     text: String(data.get('text')),
                   }),
-              recipients: parsed.recipients,
+              // 받는 사람이 없으면 보내지 않는다. 서버가 채널로 1건을 보낸다.
+              recipients: parsed.recipients.length > 0 ? parsed.recipients : undefined,
             });
           }}
         >
+          {usable.length === 0 && (
+            <p className="rounded-lg border border-line bg-raised px-3 py-2 text-xs text-muted">
+              대량 발송은 받는 사람이 있는 채널(이메일, Telegram)로만 보냅니다. Slack과 Discord는
+              메시지 보내기를 쓰거나 캠페인으로 정기 발송하세요.
+            </p>
+          )}
           <Field label="보낼 채널">
             <select
               className={controlClass}
@@ -135,7 +146,7 @@ export function SendBatch({
             >
               {usable.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name}
+                  {item.name} · {CHANNEL_NAMES[item.type]}
                 </option>
               ))}
             </select>
@@ -173,7 +184,9 @@ export function SendBatch({
             </>
           )}
           <Field
-            label={`받는 사람 (한 줄에 한 명, 최대 ${MAX_BATCH_RECIPIENTS.toLocaleString()}명)`}
+            label={`받는 사람 (한 줄에 한 명, 최대 ${MAX_BATCH_RECIPIENTS.toLocaleString()}명${
+              needsRecipients(channel?.type) ? '' : ', 선택'
+            })`}
           >
             <textarea
               className={`${controlClass} font-mono text-xs`}
@@ -181,18 +194,14 @@ export function SendBatch({
               rows={8}
               value={list}
               spellCheck={false}
-              placeholder={
-                template?.variables.length
-                  ? `to,${template.variables.join(',')}\na@example.com,${template.variables.map(() => '값').join(',')}`
-                  : 'a@example.com\nb@example.com'
-              }
+              placeholder={recipientPlaceholder(channel?.type, names)}
               onChange={(event) => setList(event.target.value)}
             />
           </Field>
-          {template?.variables.length ? (
+          {names.length > 0 ? (
             <p className="text-xs text-muted">
-              첫 줄은 머리글(<code>to,{template.variables.join(',')}</code>)이고, 이어지는 줄은 같은
-              순서의 값입니다. 쉼표가 들어 있는 값은 큰따옴표로 감쌉니다.
+              첫 줄은 머리글(<code>to,{names.join(',')}</code>)이고, 이어지는 줄은 같은 순서의
+              값입니다. 쉼표가 들어 있는 값은 큰따옴표로 감쌉니다.
             </p>
           ) : null}
           <div aria-live="polite" className="space-y-1 text-xs">
@@ -257,7 +266,11 @@ export function SendBatch({
           <ErrorMessage error={readable(send.error)} />
           <Button type="submit" disabled={send.isPending || !ready}>
             <SendIcon />
-            {later ? '예약하기' : `${parsed.recipients.length.toLocaleString()}명에게 보내기`}
+            {later
+              ? '예약하기'
+              : parsed.recipients.length > 0
+                ? `${parsed.recipients.length.toLocaleString()}명에게 보내기`
+                : '보내기'}
           </Button>
         </form>
       </QueryState>
