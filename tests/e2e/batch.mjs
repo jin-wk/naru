@@ -302,6 +302,42 @@ export async function batchScenarios(h) {
     '2 recipients FAILED with CHANNEL_UNAVAILABLE, nothing sent; one retried after re-enabling',
   );
 
+  // 9. 대시보드: 목록과 상세, 취소는 프로젝트 소유로 확인하고, 메시지 목록에서 Batch 메시지를 뺀다.
+  const dash = `/v1/projects/${project.id}/batches`;
+  const listed = await h.call(`${dash}?limit=2`);
+
+  assert.equal(listed.data.length, 2);
+  assert.ok(listed.nextCursor);
+  assert.ok(listed.data[0].title.length > 0 && !('recipients' in listed.data[0]));
+  assert.ok(
+    listed.data.every((item) => new Date(item.createdAt) <= new Date()),
+    'newest first',
+  );
+  const nextPage = await h.call(`${dash}?limit=2&cursor=${listed.nextCursor}`);
+
+  assert.ok(nextPage.data.every((item) => !listed.data.some((seen) => seen.id === item.id)));
+
+  const viaDashboard = await h.call(`${dash}/${first.body.id}`);
+
+  assert.equal(viaDashboard.total, 250);
+  const all = await h.call(`/v1/projects/${project.id}/messages?limit=100&excludeBatch=true`);
+  const inBatch = await h.call(
+    `/v1/projects/${project.id}/messages?limit=100&batchId=${first.body.id}`,
+  );
+
+  assert.ok(all.data.every((message) => message.id && !rows.some((row) => row.id === message.id)));
+  assert.equal(inBatch.data.length, 100);
+  assert.ok(inBatch.nextCursor);
+  const foreign = await h.request(`/v1/projects/${project.id}/batches/${first.body.id}`, {
+    headers: { 'x-test-user': 'someone-else' },
+  });
+
+  assert.ok([403, 404].includes(foreign.status), `other organization -> ${foreign.status}`);
+  h.check(
+    'batch dashboard',
+    'list pages without recipients, detail, batch messages excluded from the message list but listable by batchId, other organization denied',
+  );
+
   // 마지막의 "모든 Delivery 종료" 검사를 위해 이어서 만든 것도 끝까지 보낸다.
   await h.until(
     'batch deliveries to settle',

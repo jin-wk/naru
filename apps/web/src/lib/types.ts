@@ -134,3 +134,27 @@ export interface Channel {
   enabled: boolean;
   createdAt: string;
 }
+
+export type BatchStatus =
+  | 'SCHEDULED'
+  | 'EXPANDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'COMPLETED_WITH_FAILURES'
+  | 'CANCELED';
+
+/** 대량 발송 하나. 받는 사람 목록은 내려주지 않고 개수와 진행 상황만 있다. */
+export interface Batch {
+  id: string;
+  title: string;
+  status: BatchStatus;
+  channelId: string;
+  templateId: string | null;
+  total: number;
+  /** 지금까지 메시지로 펼친 수 */
+  expanded: number;
+  messages: { pending: number; completed: number; failed: number };
+  scheduledAt: string | null;
+  canceledAt: string | null;
+  createdAt: string;
+}

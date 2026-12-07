@@ -26,7 +26,8 @@ export type CreateBatchParams = Omit<CreateBatchInput, 'scheduledAt'> & {
   scheduledAt?: string | Date;
 };
 
-export type ListMessagesParams = Partial<ListMessagesQuery>;
+/** `excludeBatch`는 대시보드용이라 SDK에서는 쓰지 않는다. `batchId`로 한 Batch의 메시지만 볼 수 있다. */
+export type ListMessagesParams = Partial<Omit<ListMessagesQuery, 'excludeBatch'>>;
 
 export interface CreateMessageOptions {
   /** 같은 키로 다시 보내면 첫 응답을 돌려받고 중복 생성되지 않는다. 비우면 호출마다 새로 만든다. */

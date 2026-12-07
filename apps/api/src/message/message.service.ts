@@ -106,10 +106,16 @@ function stateFilter(state: NonNullable<ListMessagesQuery['state']>): Prisma.Mes
 }
 
 function messageFilters(
-  { state, channelId, q }: ListMessagesQuery,
+  { state, channelId, q, batchId, excludeBatch }: ListMessagesQuery,
   cursor: { id: string; createdAt: Date } | null,
 ): Prisma.MessageWhereInput[] {
   const filters: Prisma.MessageWhereInput[] = [];
+
+  if (batchId) {
+    filters.push({ batchId });
+  } else if (excludeBatch) {
+    filters.push({ batchId: null });
+  }
 
   if (state) {
     filters.push(stateFilter(state));

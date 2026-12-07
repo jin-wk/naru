@@ -186,6 +186,12 @@ export const createBatchSchema = z
   );
 export type CreateBatchInput = z.infer<typeof createBatchSchema>;
 
+export const listBatchesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().min(1).optional(),
+});
+export type ListBatchesQuery = z.infer<typeof listBatchesQuerySchema>;
+
 /** Idempotency-Key 헤더: 출력 가능한 ASCII 1~255자 */
 export const idempotencyKeySchema = z
   .string()
@@ -198,5 +204,9 @@ export const listMessagesQuerySchema = z.object({
   channelId: z.string().min(1).optional(),
   /** 메시지 ID, 제목, 본문, 받는 사람에서 찾는다 */
   q: z.string().trim().min(1).max(200).optional(),
+  /** 이 Batch의 메시지만 */
+  batchId: z.string().min(1).optional(),
+  /** 대량 발송으로 만들어진 메시지를 뺀다. 목록이 Batch 하나로 덮이지 않게 대시보드가 쓴다. */
+  excludeBatch: z.stringbool().optional(),
 });
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;

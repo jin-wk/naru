@@ -26,6 +26,13 @@ export const OverviewIcon = (props: Props) => (
   </Icon>
 );
 
+/** 겹친 종이 여러 장: 여러 사람에게 한 번에 */
+export const BatchIcon = (props: Props) => (
+  <Icon {...props}>
+    <path d="M8 7h11v13H8zM5 17V4h11" />
+  </Icon>
+);
+
 export const SendIcon = (props: Props) => (
   <Icon {...props}>
     <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z" />

@@ -185,7 +185,7 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
 
-단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어, SDK의 재시도·Idempotency-Key 재사용·서명 검증. 총 67건.
+단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어, SDK의 재시도·Idempotency-Key 재사용·서명 검증. 총 71건.
 
 **아직 검증하지 못한 것**
 - 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
@@ -398,7 +398,7 @@ POST /v1/batches
 - **발송 속도는 이 기능이 정하지 않습니다.** 접수와 펼치기는 빠르지만 실제 발송은 Provider별 Worker 동시성과 Rate Limit을 따릅니다. 큰 Batch가 같은 채널의 다른 발송과 큐를 나눠 쓰므로 그만큼 늦어집니다.
 - 펼치는 사이에 채널이 꺼지거나 삭제되면 그 사람들의 Message는 `CHANNEL_UNAVAILABLE`로 실패해 남습니다. 채널을 다시 켠 뒤 메시지별 재시도로 보냅니다. Batch 단위 재시도는 아직 없습니다.
 - 펼치기는 Outbox Dispatcher 안에서 실행됩니다. 큰 Batch를 펼치는 동안 다른 이벤트 처리가 잠시 늦어질 수 있습니다.
-- 대시보드는 아직 이 API를 지원하지 않습니다. SDK는 `client.batches.create/get/cancel`로 호출합니다.
+- 대시보드의 "대량 발송" 탭에서 받는 사람 목록(한 줄에 한 명, 템플릿이면 `to,name` 머리글의 CSV)을 붙여넣어 보내고, 목록과 상세에서 진행 상황을 봅니다. 대량 발송의 메시지는 "메시지" 탭 목록에서 빠집니다(`excludeBatch`). SDK는 `client.batches.create/get/cancel`로 호출합니다.
 
 ## SDK (`@notifyhub/sdk`)
 

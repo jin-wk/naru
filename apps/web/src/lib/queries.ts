@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useApi } from './api';
 import type {
   ApiKey,
+  Batch,
   Channel,
   List,
   Me,
@@ -59,6 +60,7 @@ export const queryKeys = {
   channels: (projectId: string) => ['channels', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
+  batches: (projectId: string) => ['batches', projectId] as const,
   usage: (projectId: string) => ['usage', projectId] as const,
   quota: ['quota'] as const,
   webhooks: (projectId: string) => ['webhooks', projectId] as const,
@@ -105,6 +107,10 @@ export interface MessageFilters {
   state?: 'succeeded' | 'failed' | 'in_progress' | 'scheduled';
   channelId?: string;
   q?: string;
+  /** 이 대량 발송의 메시지만 */
+  batchId?: string;
+  /** 대량 발송으로 만든 메시지를 뺀다('true'). 목록이 한 건의 대량 발송으로 덮이지 않게 한다. */
+  excludeBatch?: 'true';
 }
 
 export function useMessages(projectId: string, filters: MessageFilters = {}) {
@@ -127,6 +133,62 @@ export function useMessages(projectId: string, filters: MessageFilters = {}) {
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchInterval: (query) =>
       nextPoll(query.state.data?.pages.flatMap((page) => page.data) ?? []),
+  });
+}
+
+export const batchesPath = (projectId: string) => `/v1/projects/${projectId}/batches`;
+
+/** 진행 중이면 2초 뒤, 예약이면 예약 시각 직후(최대 1분 뒤), 끝났으면 다시 읽지 않는다. */
+function nextBatchPoll(batches: Batch[]): number | false {
+  let next: number | false = false;
+
+  for (const batch of batches) {
+    const wait =
+      batch.status === 'SCHEDULED'
+        ? Math.min(
+            new Date(batch.scheduledAt as string).getTime() - Date.now() + POLL_MS,
+            SCHEDULED_POLL_MAX_MS,
+          )
+        : batch.status === 'EXPANDING' || batch.status === 'PROCESSING'
+          ? POLL_MS
+          : false;
+
+    if (wait !== false) {
+      next = next === false ? wait : Math.min(next, wait);
+    }
+  }
+
+  return next;
+}
+
+export function useBatches(projectId: string) {
+  const api = useApi();
+
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.batches(projectId), 'list'],
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: '20' });
+
+      if (pageParam) {
+        params.set('cursor', pageParam);
+      }
+
+      return api<Page<Batch>>(`${batchesPath(projectId)}?${params}`);
+    },
+    initialPageParam: '',
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    refetchInterval: (query) =>
+      nextBatchPoll(query.state.data?.pages.flatMap((page) => page.data) ?? []),
+  });
+}
+
+export function useBatch(projectId: string, batchId: string) {
+  const api = useApi();
+
+  return useQuery({
+    queryKey: [...queryKeys.batches(projectId), batchId],
+    queryFn: () => api<Batch>(`${batchesPath(projectId)}/${batchId}`),
+    refetchInterval: (query) => (query.state.data ? nextBatchPoll([query.state.data]) : false),
   });
 }
 

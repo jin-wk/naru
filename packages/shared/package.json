@@ -11,6 +11,10 @@
     "./template": {
       "types": "./dist/template.d.ts",
       "default": "./dist/template.js"
+    },
+    "./recipients": {
+      "types": "./dist/recipients.d.ts",
+      "default": "./dist/recipients.js"
     }
   },
   "scripts": {

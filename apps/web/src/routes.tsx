@@ -1,6 +1,8 @@
 import { createRootRoute, createRoute } from '@tanstack/react-router';
 import { Shell } from './components/shell';
 import { ApiKeysPage } from './pages/api-keys';
+import { BatchDetailPage } from './pages/batch-detail';
+import { BatchesPage } from './pages/batches';
 import { ChannelsPage } from './pages/channels';
 import { MessageDetailPage } from './pages/message-detail';
 import { MessagesPage } from './pages/messages';
@@ -41,6 +43,18 @@ const messageRoute = createRoute({
   component: MessageDetailPage,
 });
 
+const batchesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/batches',
+  component: BatchesPage,
+});
+
+const batchRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/projects/$projectId/batches/$batchId',
+  component: BatchDetailPage,
+});
+
 const templatesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects/$projectId/templates',
@@ -64,6 +78,8 @@ export const routeTree = rootRoute.addChildren([
   overviewRoute,
   messagesRoute,
   messageRoute,
+  batchesRoute,
+  batchRoute,
   channelsRoute,
   templatesRoute,
   apiKeysRoute,

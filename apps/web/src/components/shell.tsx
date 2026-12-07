@@ -6,6 +6,7 @@ import { ApiError } from '../lib/api';
 import { useMe, useProjects } from '../lib/queries';
 import { Brand } from './brand';
 import {
+  BatchIcon,
   ChannelsIcon,
   KeyIcon,
   OverviewIcon,
@@ -94,6 +95,7 @@ function Dashboard() {
 const TABS = [
   { to: '/projects/$projectId', label: '개요', icon: OverviewIcon },
   { to: '/projects/$projectId/messages', label: '메시지', icon: SendIcon },
+  { to: '/projects/$projectId/batches', label: '대량 발송', icon: BatchIcon },
   { to: '/projects/$projectId/templates', label: '템플릿', icon: TemplateIcon },
   { to: '/projects/$projectId/channels', label: '채널', icon: ChannelsIcon },
   { to: '/projects/$projectId/api-keys', label: 'API Key', icon: KeyIcon },

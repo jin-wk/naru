@@ -78,6 +78,8 @@ export type BatchStatus =
 /** 받는 사람 목록은 내려주지 않는다. 진행 상황은 `messages`의 개수로 본다. */
 export interface Batch {
   id: string;
+  /** 제목이나 본문 앞부분(80자). 템플릿이면 치환 전 원문이다. */
+  title: string;
   status: BatchStatus;
   channelId: string;
   templateId: string | null;

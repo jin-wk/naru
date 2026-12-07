@@ -21,7 +21,7 @@ import {
 } from './ui';
 
 /** 자주 쓰는 예약 시각. 누르면 입력란에 채워지고, 그 뒤에 직접 고칠 수 있다. */
-const PRESETS: { label: string; at: () => Date }[] = [
+export const PRESETS: { label: string; at: () => Date }[] = [
   { label: '1시간 후', at: () => new Date(Date.now() + 3_600_000) },
   {
     label: '내일 오전 9시',
@@ -49,7 +49,7 @@ const PRESETS: { label: string; at: () => Date }[] = [
 ];
 
 /** 보낼 시각이 거절되면 이유를 한국어로 바꿔 보여준다. 그 밖의 오류는 그대로 둔다. */
-function readable(error: unknown) {
+export function readable(error: unknown) {
   const [detail] =
     error instanceof ApiError && Array.isArray(error.details)
       ? (error.details as { path?: string[] }[])

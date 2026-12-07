@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   type CreateBatchInput,
   ERROR_CODES,
+  type ListBatchesQuery,
   MESSAGE_LIMITS,
   OUTBOX_EVENT_TYPES,
 } from '@notifyhub/contracts';
@@ -105,6 +106,57 @@ export class BatchService {
 
       throw error;
     }
+  }
+
+  async list(auth: MessageScope, query: ListBatchesQuery) {
+    const scope = { organizationId: auth.organizationId, projectId: auth.projectId };
+    const cursor = query.cursor
+      ? await this.prisma.batch.findFirst({
+          where: { ...scope, id: query.cursor },
+          select: { id: true, createdAt: true },
+        })
+      : null;
+
+    if (query.cursor && !cursor) {
+      return { data: [], nextCursor: null };
+    }
+
+    const rows = await this.prisma.batch.findMany({
+      where: cursor
+        ? {
+            ...scope,
+            OR: [
+              { createdAt: { lt: cursor.createdAt } },
+              { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+            ],
+          }
+        : scope,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      // 받는 사람 목록(최대 1000명)은 목록에서 읽지 않는다.
+      omit: { recipients: true },
+    });
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+    const grouped = await this.prisma.message.groupBy({
+      by: ['batchId', 'status'],
+      where: { batchId: { in: page.map((batch) => batch.id) } },
+      _count: { _all: true },
+    });
+
+    return {
+      data: page.map((batch) =>
+        toView(
+          batch,
+          Object.fromEntries(
+            grouped
+              .filter((group) => group.batchId === batch.id)
+              .map((group) => [group.status, group._count._all]),
+          ),
+        ),
+      ),
+      nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+    };
   }
 
   async get(auth: MessageScope, batchId: string) {
@@ -273,6 +325,8 @@ type Counts = Partial<Record<string, number>>;
 
 interface BatchRow {
   id: string;
+  subject: string | null;
+  body: string;
   channelId: string;
   templateId: string | null;
   scheduledAt: Date | null;
@@ -292,6 +346,8 @@ function toView(batch: BatchRow, counts: Counts) {
 
   return {
     id: batch.id,
+    // 목록에서 알아볼 수 있게 제목이나 본문 앞부분만 내려준다. 템플릿이면 치환 전 원문이다.
+    title: (batch.subject ?? batch.body).slice(0, 80),
     status: statusOf(batch, messages),
     channelId: batch.channelId,
     templateId: batch.templateId,

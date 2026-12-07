@@ -122,7 +122,8 @@ function History({
   filters: MessageFilters;
   emptyAction: React.ReactNode;
 }) {
-  const messages = useMessages(projectId, filters);
+  // 대량 발송의 메시지는 '대량 발송' 탭에서 본다. 여기에 섞이면 한 건이 목록을 덮는다.
+  const messages = useMessages(projectId, { ...filters, excludeBatch: 'true' });
   const filtered = Object.values(filters).some(Boolean);
   const rows = messages.data?.pages.flatMap((page) => page.data) ?? [];
 
@@ -173,7 +174,7 @@ function History({
                       </p>
                     </div>
                   </td>
-                  <td className="min-w-52 max-md:hidden">
+                  <td className="max-md:hidden">
                     <RouteChips deliveries={message.deliveries} />
                   </td>
                   <td>

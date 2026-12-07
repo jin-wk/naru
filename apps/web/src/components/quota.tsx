@@ -17,16 +17,30 @@ export function QuotaBar({ quota }: { quota: MonthlyQuota }) {
     minute: '2-digit',
   });
 
+  const counts = (
+    <p className="text-sm tabular-nums">
+      <span className="font-semibold">{quota.used.toLocaleString()}</span>
+      <span className="text-muted"> / {quota.limit.toLocaleString()}건</span>
+    </p>
+  );
+
+  // 여유가 있을 때는 한 줄로 줄여 개요의 첫 화면을 차지하지 않게 한다. 가까워지면 막대와 안내가 나온다.
+  if (ratio < WARN_RATIO) {
+    return (
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-muted">
+        <span>이번 달 발송량</span>
+        {counts}
+        <span className="text-xs">조직 전체 · {resets} 초기화</span>
+      </p>
+    );
+  }
+
   return (
     <Surface className={reached ? 'border-bad/40!' : ''}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
         <h2 className="font-semibold">이번 달 발송량</h2>
-        {reached && <Badge tone="red">상한 도달</Badge>}
-        {!reached && ratio >= WARN_RATIO && <Badge tone="amber">상한에 가까움</Badge>}
-        <p className="ml-auto text-sm tabular-nums">
-          <span className="font-semibold">{quota.used.toLocaleString()}</span>
-          <span className="text-muted"> / {quota.limit.toLocaleString()}건</span>
-        </p>
+        {reached ? <Badge tone="red">상한 도달</Badge> : <Badge tone="amber">상한에 가까움</Badge>}
+        <div className="ml-auto">{counts}</div>
       </div>
       <div className="px-4 pb-3">
         <div
