@@ -3,13 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CHANNEL_NAMES, ChannelIcon } from '../components/icons';
-import { Metrics } from '../components/metrics';
+import { Metrics, MetricsSkeleton } from '../components/metrics';
 import {
   Badge,
   Button,
   EmptyState,
   ErrorMessage,
-  Loading,
   PageHeader,
   Segmented,
   Surface,
@@ -53,11 +52,7 @@ function Overview({ projectId }: { projectId: string }) {
       />
       {empty && <Onboarding projectId={projectId} />}
       <ErrorMessage error={usage.error ?? messages.error} />
-      {usage.isPending && (
-        <Surface>
-          <Loading />
-        </Surface>
-      )}
+      {usage.isPending && <MetricsSkeleton />}
       {usage.data && !empty && (
         <>
           <Metrics usage={usage.data} />
