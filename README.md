@@ -322,6 +322,32 @@ const valid =
 | 취소 | `CANCELED`, Outbox 이벤트 삭제, 재취소와 이미 보낸 메시지는 409 |
 | 먼 예약 150건 + 유실된 발송 1건 | 유실 건 재등록 후 발송, 통계에서 예약 150건 |
 
+## API 요청 한도
+
+API Key로 호출하는 `/v1/messages` 계열에 요청 한도를 둡니다. 한도를 넘으면 `429`와 `Retry-After`를 돌려줍니다.
+
+```http
+HTTP/1.1 429 Too Many Requests
+retry-after: 1
+x-ratelimit-limit: 40
+x-ratelimit-remaining: 0
+
+{ "error": { "code": "RATE_LIMITED", "message": "Too many requests. ...", "details": { "retryAfterSeconds": 1 }, "requestId": "..." } }
+```
+
+| 항목 | 내용 |
+|---|---|
+| 단위 | API Key별. 읽기(GET)와 쓰기(POST 등)는 따로 센다 |
+| 방식 | Valkey의 토큰 버킷(Lua 스크립트 한 번 호출). 시각은 Valkey의 `TIME`을 써서 API 서버가 여러 대여도 같은 기준을 쓴다 |
+| 설정 | `API_RATE_LIMIT_WRITE_PER_SEC`(기본 20), `API_RATE_LIMIT_READ_PER_SEC`(기본 100), `API_RATE_LIMIT_BURST_SECONDS`(기본 2, 버킷 크기 = 초당 한도 × 이 값). **기본값은 추정치**이니 실제 트래픽으로 조정한다 |
+| 응답 헤더 | `x-ratelimit-limit`(버킷 크기), `x-ratelimit-remaining`, 거절될 때 `retry-after`(정수 초, 올림, 최소 1) |
+| 순서 | 인증 → 한도 → 본문 검증 → 저장. 거절된 요청은 아무것도 저장하지 않고 Idempotency 기록에도 남지 않아, 기다린 뒤 같은 Idempotency-Key로 다시 보내면 정상 처리된다 |
+| Valkey 장애 | 한도 확인을 건너뛰고 요청을 받는다(fail-open). 경고 로그는 10초에 한 번만 남긴다. API는 Valkey 없이도 뜬다 |
+
+한계: 요청 수를 세고 `targets`의 수는 세지 않아, 한 요청이 최대 50개 Delivery를 만들 수 있습니다. 조직 단위 한도와 월 사용량 제한은 아직 없어서, 한 조직이 API Key를 여러 개 만들면 그만큼 더 보낼 수 있습니다(사용량 제한 항목에서 다룹니다). 대시보드(Clerk)에서 보내는 `/v1/projects/:projectId/messages`는 한도를 걸지 않았습니다.
+
+SDK는 429의 `Retry-After`만큼 기다린 뒤 다시 보냅니다. `Retry-After`는 정수 초라서 실제 대기보다 길 수 있습니다(예: 50ms면 충분해도 1초).
+
 ## SDK (`@notifyhub/sdk`)
 
 `fetch`만 쓰고 의존성이 없는 TypeScript 클라이언트입니다. 아직 `private`이라 npm에 배포하지 않았습니다(배포 시 `@notifyhub/contracts`의 타입을 번들할지 정해야 합니다).
@@ -356,7 +382,7 @@ const detail = await notifyhub.messages.get(message.id);
 | 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
 | 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
 | 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인·템플릿·사용량 통계·Webhook 화면 | ✅ |
-| 5. Advanced | 예약 발송(완료), SDK(완료), 대량 발송, 캠페인, 사용량 제한, 과금 | 🚧 |
+| 5. Advanced | 예약 발송(완료), SDK(완료), API 요청 한도(완료), 대량 발송, 캠페인, 사용량 제한, 과금 | 🚧 |
 
 Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
 

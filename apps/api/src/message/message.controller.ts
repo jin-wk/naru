@@ -19,6 +19,7 @@ import {
 import { ApiKeyGuard } from '../auth/api-key.guard.js';
 import { CurrentApiKey } from '../auth/auth.decorators.js';
 import type { ApiKeyContext } from '../auth/auth.types.js';
+import { RateLimitGuard } from '../rate-limit/rate-limit.guard.js';
 import { SECURITY } from '../swagger.js';
 import { IDEMPOTENCY_API_HEADER, parseIdempotencyKey } from './idempotency-header.js';
 import { MessageService } from './message.service.js';
@@ -26,7 +27,7 @@ import { MessageService } from './message.service.js';
 @ApiTags('Messages')
 @ApiBearerAuth(SECURITY.apiKey)
 @Controller('v1/messages')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiKeyGuard, RateLimitGuard)
 export class MessageController {
   constructor(private readonly messages: MessageService) {}
 

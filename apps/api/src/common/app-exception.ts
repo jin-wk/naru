@@ -31,4 +31,14 @@ export class AppException extends HttpException {
       details,
     );
   }
+
+  /** 한도를 넘었다. 헤더의 Retry-After는 호출한 쪽(가드)이 따로 붙인다. */
+  static rateLimited(retryAfterSeconds: number): AppException {
+    return new AppException(
+      ERROR_CODES.RATE_LIMITED,
+      'Too many requests. Retry after the time in the Retry-After header.',
+      HttpStatus.TOO_MANY_REQUESTS,
+      { retryAfterSeconds },
+    );
+  }
 }
