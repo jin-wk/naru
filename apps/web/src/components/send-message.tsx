@@ -101,6 +101,7 @@ export function SendMessage({
     onSuccess: async (message) => {
       await client.invalidateQueries({ queryKey: queryKeys.messages(projectId) });
       void client.invalidateQueries({ queryKey: queryKeys.usage(projectId) });
+      void client.invalidateQueries({ queryKey: queryKeys.quota });
       await navigate({
         to: '/projects/$projectId/messages/$messageId',
         params: { projectId, messageId: message.id },

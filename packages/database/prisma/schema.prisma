@@ -92,13 +92,30 @@ model Organization {
   id         String   @id @default(cuid())
   clerkOrgId String?  @unique @map("clerk_org_id")
   name       String
+  /// 월 발송(Delivery) 상한. 비우면 API의 기본값을 쓴다.
+  monthlyDeliveryLimit Int?     @map("monthly_delivery_limit")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   members  OrganizationMember[]
   projects Project[]
+  usage    UsageCounter[]
 
   @@map("organization")
+}
+
+/// 조직의 월별 접수한 Delivery 수. 상한 검사와 증가를 한 UPDATE로 해서 동시 요청이 상한을 넘기지 못한다.
+model UsageCounter {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  period         String // UTC 기준 YYYY-MM
+  deliveryCount  Int      @default(0) @map("delivery_count")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, period])
+  @@map("usage_counter")
 }
 
 model OrganizationMember {

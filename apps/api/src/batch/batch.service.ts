@@ -10,6 +10,7 @@ import { hashRequest, renderTemplate } from '@notifyhub/shared';
 import { AppException } from '../common/app-exception.js';
 import { claimKey, findReplay, isUniqueViolation } from '../message/idempotency.js';
 import { type MessageScope, parseSchedule, unprocessable } from '../message/message.service.js';
+import { UsageService } from '../usage/usage.service.js';
 
 /** 검증 오류를 한 응답에 담는 최대 개수. 1000명이 모두 틀려도 응답이 커지지 않게 한다. */
 const MAX_REPORTED_ERRORS = 20;
@@ -22,7 +23,10 @@ interface Content {
 
 @Injectable()
 export class BatchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly usage: UsageService,
+  ) {}
 
   /**
    * 요청과 Outbox 이벤트 하나만 저장한다. Message는 Worker가 나눠서 만든다.
@@ -48,6 +52,8 @@ export class BatchService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const keyId = idempotent ? await claimKey(tx, auth.organizationId, idempotent) : undefined;
+
+        await this.usage.reserve(tx, auth.organizationId, input.recipients.length);
 
         const batch = await tx.batch.create({
           data: {
@@ -144,6 +150,7 @@ export class BatchService {
       }
 
       await tx.batch.update({ where: { id: batchId }, data: { canceledAt: new Date() } });
+      await this.usage.release(tx, auth.organizationId, batch.total, batch.createdAt);
       await tx.outboxEvent.deleteMany({
         where: { type: OUTBOX_EVENT_TYPES.batchExpand, aggregateId: batchId, status: 'PENDING' },
       });

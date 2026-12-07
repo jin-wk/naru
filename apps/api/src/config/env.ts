@@ -19,6 +19,8 @@ export const apiEnvSchema = z.object({
   API_RATE_LIMIT_READ_PER_SEC: emptyAsUndefined(z.coerce.number().positive().default(100)),
   // 대량 발송(POST /v1/batches)은 한 요청이 최대 1000건을 만들므로 따로, 훨씬 낮게 센다.
   API_RATE_LIMIT_BATCH_PER_SEC: emptyAsUndefined(z.coerce.number().positive().default(0.5)),
+  // 조직의 월 발송(Delivery) 상한 기본값. 조직마다 organization.monthly_delivery_limit로 덮어쓴다. 추정치다.
+  MONTHLY_DELIVERY_LIMIT: emptyAsUndefined(z.coerce.number().int().positive().default(10_000)),
   // 몇 초치 요청을 한꺼번에 받을지(버킷 크기 = 초당 한도 × 이 값)
   API_RATE_LIMIT_BURST_SECONDS: emptyAsUndefined(z.coerce.number().positive().default(2)),
   API_PORT: emptyAsUndefined(z.coerce.number().int().min(1).max(65535).default(3000)),

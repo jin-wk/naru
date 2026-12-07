@@ -1,4 +1,4 @@
-import type { Usage, UsageRange } from '@notifyhub/contracts';
+import type { MonthlyQuota, Usage, UsageRange } from '@notifyhub/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useApi } from './api';
 import type {
@@ -60,6 +60,7 @@ export const queryKeys = {
   templates: (projectId: string) => ['templates', projectId] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   usage: (projectId: string) => ['usage', projectId] as const,
+  quota: ['quota'] as const,
   webhooks: (projectId: string) => ['webhooks', projectId] as const,
   webhookEvents: (webhookId: string) => ['webhook-events', webhookId] as const,
   message: (projectId: string, messageId: string) => ['messages', projectId, messageId] as const,
@@ -145,6 +146,17 @@ export function useTemplates(projectId: string) {
   return useQuery({
     queryKey: queryKeys.templates(projectId),
     queryFn: () => api<List<Template>>(`/v1/templates?projectId=${encodeURIComponent(projectId)}`),
+  });
+}
+
+/** 조직 전체의 월 사용량. 프로젝트와 무관하다. */
+export function useQuota() {
+  const api = useApi();
+
+  return useQuery({
+    queryKey: queryKeys.quota,
+    queryFn: () => api<MonthlyQuota>('/v1/analytics/quota'),
+    refetchInterval: 60_000,
   });
 }
 

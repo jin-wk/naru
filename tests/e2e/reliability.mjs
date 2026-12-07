@@ -28,6 +28,7 @@ import { dashboardMessageScenarios } from './dashboard-messages.mjs';
 import { rateLimitScenarios } from './rate-limit.mjs';
 import { scheduledScenarios } from './scheduled.mjs';
 import { templateScenarios } from './templates.mjs';
+import { usageScenarios } from './usage.mjs';
 import { webhookScenarios } from './webhooks.mjs';
 
 const DATABASE_URL =
@@ -61,6 +62,8 @@ const sharedEnv = {
   API_RATE_LIMIT_WRITE_PER_SEC: '10000',
   API_RATE_LIMIT_READ_PER_SEC: '10000',
   API_RATE_LIMIT_BATCH_PER_SEC: '10000',
+  // 기존 시나리오가 월 상한에 걸리지 않게 크게 둔다. 상한은 usage.mjs에서 조직별로 낮춰 확인한다.
+  MONTHLY_DELIVERY_LIMIT: '100000000',
   API_RATE_LIMIT_BURST_SECONDS: '10',
 };
 const workerEnv = {
@@ -457,6 +460,16 @@ async function scenarios() {
     stop,
     startWorker,
     sinkRequests,
+  });
+  await usageScenarios({
+    sink: SINK,
+    prisma,
+    call,
+    request,
+    until,
+    check,
+    stop,
+    startWorker,
   });
   await rateLimitScenarios({
     sink: SINK,

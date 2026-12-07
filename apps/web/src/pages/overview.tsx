@@ -4,6 +4,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { CHANNEL_NAMES, ChannelIcon } from '../components/icons';
 import { Metrics, MetricsSkeleton } from '../components/metrics';
+import { QuotaBar } from '../components/quota';
 import {
   Badge,
   Button,
@@ -22,6 +23,7 @@ import {
   useApiKeys,
   useChannels,
   useMessages,
+  useQuota,
   useUsage,
 } from '../lib/queries';
 
@@ -41,6 +43,7 @@ function Overview({ projectId }: { projectId: string }) {
   const [range, setRange] = useState<UsageRange>('24h');
   const usage = useUsage(projectId, range);
   const messages = useMessages(projectId);
+  const quota = useQuota();
   const empty = messages.data?.pages[0]?.data.length === 0;
 
   return (
@@ -50,6 +53,7 @@ function Overview({ projectId }: { projectId: string }) {
         description="선택한 기간에 접수한 메시지의 발송 결과입니다."
         action={<Segmented label="기간" options={RANGES} value={range} onChange={setRange} />}
       />
+      {quota.data && <QuotaBar quota={quota.data} />}
       {empty && <Onboarding projectId={projectId} />}
       <ErrorMessage error={usage.error ?? messages.error} />
       {usage.isPending && <MetricsSkeleton />}

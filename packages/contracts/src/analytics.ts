@@ -56,3 +56,11 @@ export interface Usage {
     failedAt: string;
   }[];
 }
+
+/** 조직의 이번 달(UTC) 발송 사용량. 상한을 넘기면 접수가 거절된다. */
+export interface MonthlyQuota {
+  period: string;
+  used: number;
+  limit: number;
+  resetsAt: string;
+}

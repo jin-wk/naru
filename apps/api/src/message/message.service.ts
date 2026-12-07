@@ -18,6 +18,7 @@ import {
 import { hashRequest, renderTemplate } from '@notifyhub/shared';
 import type { ApiKeyContext } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
+import { UsageService } from '../usage/usage.service.js';
 import { claimKey, findReplay, isUniqueViolation } from './idempotency.js';
 
 /** 어느 조직의 어느 프로젝트를 다루는지. API Key와 대시보드(Clerk) 호출이 함께 쓴다. */
@@ -145,7 +146,10 @@ function messageFilters(
 
 @Injectable()
 export class MessageService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly usage: UsageService,
+  ) {}
 
   /**
    * Message, Delivery, OutboxEvent를 한 트랜잭션으로 저장한다.
@@ -174,6 +178,9 @@ export class MessageService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const keyId = idempotent ? await claimKey(tx, auth.organizationId, idempotent) : undefined;
+
+        // 상한을 넘으면 키도 함께 롤백된다. 상한이 풀린 뒤 같은 키로 다시 보낼 수 있다.
+        await this.usage.reserve(tx, auth.organizationId, input.targets.length);
 
         const message = await this.insertMessage(tx, auth, input, content, channels, scheduledAt);
 
@@ -279,6 +286,9 @@ export class MessageService {
       if (count === 0) {
         return false;
       }
+
+      // 보내지 않기로 했으니 접수한 달의 사용량에서 뺀다.
+      await this.usage.release(tx, auth.organizationId, count, message.createdAt);
 
       // 처리 중(PROCESSING)인 이벤트는 Dispatcher가 잡고 있으므로 건드리지 않는다.
       await tx.outboxEvent.deleteMany({

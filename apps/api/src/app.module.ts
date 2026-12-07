@@ -15,6 +15,7 @@ import { MessageModule } from './message/message.module.js';
 import { OrganizationModule } from './organization/organization.module.js';
 import { ProjectModule } from './project/project.module.js';
 import { TemplateModule } from './template/template.module.js';
+import { UsageModule } from './usage/usage.module.js';
 import { WebhookModule } from './webhook/webhook.module.js';
 
 @Module({
@@ -33,6 +34,7 @@ import { WebhookModule } from './webhook/webhook.module.js';
     TemplateModule,
     AnalyticsModule,
     BatchModule,
+    UsageModule,
     MessageModule,
     WebhookModule,
   ],
