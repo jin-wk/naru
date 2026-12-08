@@ -65,6 +65,5 @@
 
 ### 운영
 - **Neon DB 마이그레이션 적용**: `batch`, `usage_limit`, `campaign` 세 개가 아직 적용되지 않았다.
-- **실제 Provider 발송 검증**: Resend, Slack, Discord, Telegram 실서버로는 아직 보내 보지 않았다(로컬 sink로만 확인).
+- **실제 Provider 발송 검증**: Resend(Email)와 Slack은 실서버 발송을 확인했다. Discord와 Telegram은 아직이다(로컬 sink로만 확인).
 - **Resend API 키 교체**: 과거에 키가 출력에 노출된 적이 있어 교체를 권장했고, 교체 여부는 확인하지 않았다.
-- 로컬 커밋 푸시.
