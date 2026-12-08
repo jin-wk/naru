@@ -293,9 +293,10 @@ function Target({
 
   return (
     <div
-      className={`space-y-2 rounded-lg border p-3 ${checked ? 'border-muted bg-raised' : 'border-line'}`}
+      className={`rounded-lg border ${checked ? 'border-muted bg-raised' : 'border-line hover:bg-raised/60'}`}
     >
-      <label className="flex cursor-pointer items-center gap-3 text-sm">
+      {/* 여백까지 label에 두어 테두리 안 어디를 눌러도 선택된다. */}
+      <label className="flex cursor-pointer items-center gap-3 p-3 text-sm">
         <input
           type="checkbox"
           className="size-4 accent-accent"
@@ -307,14 +308,16 @@ function Target({
         <span className="text-xs text-muted">{CHANNEL_NAMES[channel.type]}</span>
       </label>
       {checked && (email || telegram) && (
-        <input
-          className={controlClass}
-          name={`to-${channel.id}`}
-          aria-label={`${channel.name} 받는 사람`}
-          type={email ? 'email' : 'text'}
-          required={email || !channel.config.chatId}
-          placeholder={email ? '받는 이메일' : (channel.config.chatId ?? 'Chat ID')}
-        />
+        <div className="px-3 pb-3">
+          <input
+            className={`${controlClass} w-full`}
+            name={`to-${channel.id}`}
+            aria-label={`${channel.name} 받는 사람`}
+            type={email ? 'email' : 'text'}
+            required={email || !channel.config.chatId}
+            placeholder={email ? '받는 이메일' : (channel.config.chatId ?? 'Chat ID')}
+          />
+        </div>
       )}
     </div>
   );

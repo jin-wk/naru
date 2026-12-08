@@ -5,24 +5,28 @@
 @theme {
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif;
 
-  --color-canvas: #222226;
-  --color-surface: #2a2a2f;
-  --color-raised: #35353b;
-  --color-line: #4a4a52;
-  --color-ink: #f3f3f5;
-  --color-muted: #b4b5bd;
-  /* 주요 버튼은 흰 바탕에 검은 글자다. 색은 상태와 차트에만 쓴다. */
+  /* 색과 형태의 기준은 루트의 DESIGN.md에 있다. */
+  --color-canvas: #0e0e11;
+  --color-surface: #17171b;
+  --color-raised: #222228;
+  --color-line: #32323a;
+  --color-ink: #fcfdff;
+  --color-muted: #a1a4a5;
+  /* 주요 버튼은 흰 바탕에 검은 글자다. 색은 상태, 차트, 배경의 빛에만 쓴다. */
   --color-accent: #ededef;
   --color-accent-strong: #ffffff;
 
-  --color-info: #6db0f7;
-  --color-info-soft: #0d1f33;
-  --color-ok: #4cc95f;
-  --color-ok-soft: #0c2412;
-  --color-warn: #f2b33d;
-  --color-warn-soft: #2a1d05;
-  --color-bad: #f2706f;
-  --color-bad-soft: #2d1011;
+  --color-info: #5eaeff;
+  --color-info-soft: #07182b;
+  --color-ok: #2fe08a;
+  --color-ok-soft: #05200f;
+  --color-warn: #ffc53d;
+  --color-warn-soft: #241a03;
+  --color-bad: #ff6b7f;
+  --color-bad-soft: #29090f;
+
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
 
   /* 차트: 어두운 표면에서 색각 이상 분리와 대비를 검증한 값 */
   --color-chart-succeeded: #0aac23;
@@ -38,6 +42,12 @@
   body {
     /* 한글은 단어 단위로 줄을 바꾼다 */
     @apply bg-canvas text-ink antialiased break-keep;
+
+    /* 오른쪽 위에 로고색(파랑→보라) 빛을 은은하게 둔다. */
+    background-image:
+      radial-gradient(700px 300px at 70% -60px, rgb(59 110 255 / 0.24), transparent),
+      radial-gradient(500px 260px at 100% 0, rgb(140 60 255 / 0.2), transparent);
+    background-repeat: no-repeat;
   }
 
   :focus-visible {

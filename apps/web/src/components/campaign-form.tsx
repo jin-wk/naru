@@ -347,7 +347,7 @@ export function CampaignForm({
                       type="button"
                       aria-pressed={on}
                       className={`size-9 rounded-full border text-sm font-medium ${
-                        on ? 'border-accent bg-accent text-white' : 'border-line text-muted'
+                        on ? 'border-accent bg-accent text-canvas' : 'border-line text-muted'
                       }`}
                       onClick={() =>
                         setWeekdays(
