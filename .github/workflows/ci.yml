@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# 같은 브랜치에 새로 푸시하면 이전 실행은 취소한다.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, build, typecheck, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        ports: ["5433:5432"]
+        env:
+          POSTGRES_USER: notifyhub
+          POSTGRES_PASSWORD: notifyhub
+          POSTGRES_DB: notifyhub_e2e
+        options: >-
+          --health-cmd "pg_isready -U notifyhub -d notifyhub_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      valkey:
+        image: valkey/valkey:8
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # 테스트 전용 값이다. 실제 데이터를 암호화하지 않는다. API와 Worker는 이 값이 없으면 뜨지 않는다.
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000001"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Apply migrations
+        run: pnpm --filter @notifyhub/database exec prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e
+          DIRECT_URL: postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e
+      - run: pnpm --filter @notifyhub/tests e2e
+      - name: Upload process logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-logs
+          path: /tmp/notifyhub-e2e-*/
