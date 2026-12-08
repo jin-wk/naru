@@ -30,6 +30,8 @@ export const apiEnvSchema = z.object({
   ALLOW_CUSTOM_WEBHOOK_HOSTS: emptyAsUndefined(flag.default(false)),
   // 로컬 개발용: Webhook의 http와 내부 주소를 허용한다. 운영에서는 켜지 않는다.
   ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: emptyAsUndefined(flag.default(false)),
+  // 로컬 개발용: SMTP의 내부 주소와 임의 포트를 허용한다. Worker와 같은 값을 쓴다.
+  ALLOW_PRIVATE_SMTP_HOSTS: emptyAsUndefined(flag.default(false)),
 });
 
 export type ApiEnv = z.output<typeof apiEnvSchema>;

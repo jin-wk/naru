@@ -60,6 +60,7 @@ const providers: Record<ChannelType, MessageProvider> = {
 | Provider       | 방식                         | Idempotency                                | 비고                    |
 | -------------- | ---------------------------- | ------------------------------------------ | ----------------------- |
 | Email (Resend) | REST `POST /emails`          | `Idempotency-Key` 헤더 지원 → `deliveryId` | 도메인 인증은 고객 책임 |
+| Email (SMTP)   | `nodemailer`, 465/587/2525   | 미지원 → `deliveryId`로 만든 Message-ID만  | 내부 주소 접속 차단     |
 | Slack          | Webhook / `chat.postMessage` | 미지원 → 중복 가능성 수용                  | 429 + `Retry-After`     |
 | Discord        | Webhook / Bot API            | 미지원                                     | rate limit 헤더 존중    |
 | Telegram       | Bot API `sendMessage`        | 미지원                                     | `retry_after` 필드      |
@@ -68,3 +69,13 @@ const providers: Record<ChannelType, MessageProvider> = {
 
 - 어댑터는 `fetch` 주입(또는 `undici` MockAgent)으로 단위 테스트. 공통 계약 테스트(`runProviderContractTests(provider)`)로 retryable 분류를 검증.
 - Worker 테스트는 `FakeProvider`(성공/일시실패/영구실패 시나리오)로 수행.
+
+### Email의 SMTP 방식
+
+Email 채널의 `config.provider`가 `smtp`면 SMTP로, 없거나 `resend`면 Resend로 보낸다.
+
+- 서버 주소는 사용자 입력이므로 모든 해석 결과가 공인 주소일 때만 접속한다. **접속에 쓰는 DNS 조회가 검사를 겸해서** rebinding이 통하지 않는다.
+- 465는 접속부터 TLS, 587·2525는 STARTTLS를 요구한다.
+- 발송 Timeout이 되면 연결을 끊는다.
+- 4xx와 연결 문제는 재시도, 5xx, 인증 실패, 인증서 오류는 영구 실패다.
+- 서버가 메일을 받은 뒤 응답이 끊기면 재시도로 **중복 발송될 수 있다**.

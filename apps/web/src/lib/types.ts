@@ -136,7 +136,16 @@ export interface Channel {
   projectId: string;
   type: ChannelType;
   name: string;
-  config: { from?: string; channel?: string; channelId?: string; chatId?: string };
+  config: {
+    from?: string;
+    /** Email 전용. 없으면 Resend */
+    provider?: 'resend' | 'smtp';
+    host?: string;
+    port?: number;
+    channel?: string;
+    channelId?: string;
+    chatId?: string;
+  };
   maxAttempts: number;
   enabled: boolean;
   createdAt: string;

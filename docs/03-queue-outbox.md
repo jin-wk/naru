@@ -6,7 +6,7 @@ Provider별로 큐를 분리해 한 Provider 장애/Rate Limit이 다른 Provide
 
 | Queue               | Job name                                     | 용도                  |
 | ------------------- | -------------------------------------------- | --------------------- |
-| `delivery.email`    | `send`                                       | Resend 발송           |
+| `delivery.email`    | `send`                                       | Resend·SMTP 발송      |
 | `delivery.slack`    | `send`                                       | Slack 발송            |
 | `delivery.discord`  | `send`                                       | Discord 발송          |
 | `delivery.telegram` | `send`                                       | Telegram 발송         |

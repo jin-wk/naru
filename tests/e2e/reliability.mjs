@@ -29,6 +29,7 @@ import { dashboardMessageScenarios } from './dashboard-messages.mjs';
 import { projectScenarios } from './projects.mjs';
 import { rateLimitScenarios } from './rate-limit.mjs';
 import { scheduledScenarios } from './scheduled.mjs';
+import { smtpScenarios } from './smtp.mjs';
 import { templateScenarios } from './templates.mjs';
 import { usageScenarios } from './usage.mjs';
 import { webhookScenarios } from './webhooks.mjs';
@@ -60,6 +61,7 @@ const sharedEnv = {
   TELEGRAM_API_BASE_URL: '',
   // sink가 localhost의 http라서 허용한다. 차단 동작은 이 값을 끈 프로세스로 따로 확인한다.
   ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: 'true',
+  ALLOW_PRIVATE_SMTP_HOSTS: 'true',
   // 기존 시나리오는 한 조직에서 짧은 시간에 많이 보낸다. 한도는 rate-limit.mjs에서 낮춘 API로 따로 확인한다.
   API_RATE_LIMIT_WRITE_PER_SEC: '10000',
   API_RATE_LIMIT_READ_PER_SEC: '10000',
@@ -414,6 +416,7 @@ async function scenarios() {
     startStrictApi,
     sinkRequests,
   });
+  await smtpScenarios({ call, request, until, check, stop, startWorker, startApi });
   await dashboardMessageScenarios({
     sink: SINK,
     prisma,

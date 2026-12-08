@@ -17,7 +17,10 @@ export class ProviderRegistry {
 
   constructor(config: ConfigService<WorkerEnv, true>) {
     this.providers = {
-      EMAIL: new EmailProvider({ baseUrl: config.get('RESEND_BASE_URL', { infer: true }) }),
+      EMAIL: new EmailProvider({
+        baseUrl: config.get('RESEND_BASE_URL', { infer: true }),
+        allowPrivateSmtpHosts: config.get('ALLOW_PRIVATE_SMTP_HOSTS', { infer: true }),
+      }),
       SLACK: new SlackProvider({ baseUrl: config.get('SLACK_API_BASE_URL', { infer: true }) }),
       DISCORD: new DiscordProvider({
         baseUrl: config.get('DISCORD_API_BASE_URL', { infer: true }),

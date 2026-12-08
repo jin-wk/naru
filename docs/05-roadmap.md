@@ -56,7 +56,7 @@
 하기로 했지만 지금은 하지 않는 일. 끝나면 지우거나 위 Phase에 옮긴다.
 
 ### 기능
-- **다른 메일 서비스 지원**: 지금 Email은 Resend만 쓴다(`packages/provider-sdk/src/email.provider.ts`, 채널마다 `apiKey`와 `from`). SES, SMTP 등은 어댑터와 채널 종류를 추가하는 방식으로 확장한다.
+- **다른 메일 서비스 지원**: Email은 Resend와 SMTP를 지원한다(`config.provider`). SES API 등은 `EmailProvider`에 방식을 더하는 식으로 확장한다.
 - **과금**: 결제 대행사, 과금 단위, 플랜을 정해야 한다. 월 상한은 조직별 값(`monthly_delivery_limit`)만 있고 플랜별 값은 없다.
 - **캠페인 API Key 엔드포인트와 SDK**: 지금은 대시보드(Clerk)에서만 다룬다.
 - **Slack/Discord DM**: 사용자 ID로 보내기. 필요한 고객이 생기면 Provider에서 `to`가 있을 때만 그 사용자에게 보내는 갈래를 추가한다(Telegram이 같은 방식으로 이미 `to`를 쓴다).
@@ -64,5 +64,5 @@
 
 ### 운영
 - **Neon DB 마이그레이션 적용**: `batch`, `usage_limit`, `campaign` 세 개가 아직 적용되지 않았다.
-- **실제 Provider 발송 검증**: Resend(Email)와 Slack은 실서버 발송을 확인했다. Discord와 Telegram은 아직이다(로컬 sink로만 확인).
+- **실제 Provider 발송 검증**: Email(Resend, SMTP)과 Slack은 실서버 발송을 확인했다. Discord와 Telegram은 아직이다(로컬 sink로만 확인).
 - **Resend API 키 교체**: 과거에 키가 출력에 노출된 적이 있어 교체를 권장했고, 교체 여부는 확인하지 않았다.

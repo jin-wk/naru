@@ -5,6 +5,8 @@ import { useState } from 'react';
 import {
   ConfigFields,
   CredentialFields,
+  currentMode,
+  defaultMode,
   readChannelSettings,
   useCredentialMode,
 } from '../components/channel-fields';
@@ -212,7 +214,7 @@ function CreateChannel({ projectId, onClose }: { projectId: string; onClose: () 
             value={type}
             onChange={(next) => {
               setType(next as ChannelType);
-              setMode('webhook');
+              setMode(defaultMode(next as ChannelType));
               create.reset();
             }}
             options={TYPES.map((value) => ({ value, label: CHANNEL_NAMES[value] }))}
@@ -235,11 +237,11 @@ function CreateChannel({ projectId, onClose }: { projectId: string; onClose: () 
 function EditChannel({ channel, onClose }: { channel: Channel; onClose: () => void }) {
   const api = useApi();
   const refresh = useRefreshChannels(channel.projectId);
-  const usesBot = Boolean(channel.config.channel ?? channel.config.channelId);
+  const savedMode = currentMode(channel);
   const [replace, setReplace] = useState(false);
-  const [mode, setMode] = useCredentialMode(usesBot ? 'bot' : 'webhook');
+  const [mode, setMode] = useCredentialMode(savedMode);
   // 자격 증명을 바꾸지 않으면 연결 방식은 지금 것을 따른다.
-  const shownMode = replace ? mode : usesBot ? 'bot' : 'webhook';
+  const shownMode = replace ? mode : savedMode;
   const hasConfig = channel.type === 'EMAIL' || channel.type === 'TELEGRAM' || shownMode === 'bot';
 
   const update = useMutation({

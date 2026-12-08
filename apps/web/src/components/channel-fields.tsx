@@ -1,10 +1,23 @@
 import type { ChannelType } from '@naru/contracts';
+import { SMTP_PORTS } from '@naru/shared/smtp-ports';
 import { useState } from 'react';
 import type { Channel } from '../lib/types';
 import { Select } from './select';
 import { Field, TextField } from './ui';
 
-export type CredentialMode = 'webhook' | 'bot';
+/** 연결 방식. Slack·Discord는 webhook/bot, Email은 resend/smtp */
+export type CredentialMode = 'webhook' | 'bot' | 'resend' | 'smtp';
+
+export const defaultMode = (type: ChannelType): CredentialMode =>
+  type === 'EMAIL' ? 'resend' : 'webhook';
+
+export const currentMode = ({ type, config }: Channel): CredentialMode => {
+  if (type === 'EMAIL') {
+    return config.provider === 'smtp' ? 'smtp' : 'resend';
+  }
+
+  return (config.channel ?? config.channelId) ? 'bot' : 'webhook';
+};
 
 const supportsWebhook = (type: ChannelType) => type === 'SLACK' || type === 'DISCORD';
 
@@ -20,7 +33,25 @@ export function ConfigFields({
 }) {
   switch (type) {
     case 'EMAIL':
-      return <TextField label="보내는 주소" name="from" required defaultValue={config.from} />;
+      return (
+        <>
+          {mode === 'smtp' && (
+            <>
+              {/* 방식이 없으면 Resend로 저장되므로 SMTP는 항상 함께 보낸다. */}
+              <input type="hidden" name="provider" value="smtp" />
+              <TextField label="SMTP 서버" name="host" required defaultValue={config.host} />
+              <TextField
+                label={`포트 (${SMTP_PORTS.join(', ')})`}
+                name="port"
+                type="number"
+                required
+                defaultValue={config.port ?? 587}
+              />
+            </>
+          )}
+          <TextField label="보내는 주소" name="from" required defaultValue={config.from} />
+        </>
+      );
     case 'TELEGRAM':
       return <TextField label="기본 Chat ID (선택)" name="chatId" defaultValue={config.chatId} />;
     case 'SLACK':
@@ -59,7 +90,28 @@ export function CredentialFields({
           />
         </Field>
       )}
-      {type === 'EMAIL' && <TextField label="Resend API Key" name="apiKey" {...secret} />}
+      {type === 'EMAIL' && (
+        <>
+          <Field label="연결 방식">
+            <Select
+              value={mode}
+              onChange={(next) => onModeChange(next as CredentialMode)}
+              options={[
+                { value: 'resend', label: 'Resend' },
+                { value: 'smtp', label: 'SMTP' },
+              ]}
+            />
+          </Field>
+          {mode === 'smtp' ? (
+            <>
+              <TextField label="SMTP 계정" name="username" required autoComplete="off" />
+              <TextField key="password" label="SMTP 비밀번호" name="password" {...secret} />
+            </>
+          ) : (
+            <TextField key="apiKey" label="Resend API Key" name="apiKey" {...secret} />
+          )}
+        </>
+      )}
       {type === 'TELEGRAM' && <TextField label="Bot Token" name="botToken" {...secret} />}
       {supportsWebhook(type) &&
         (mode === 'webhook' ? (
@@ -86,7 +138,11 @@ const pick = (data: FormData, names: string[]) =>
 
 export function readChannelSettings(data: FormData) {
   return {
-    config: pick(data, ['from', 'chatId', 'channel', 'channelId']),
-    credentials: pick(data, ['apiKey', 'botToken', 'webhookUrl']),
+    config: pick(data, ['provider', 'host', 'port', 'from', 'chatId', 'channel', 'channelId']),
+    credentials: {
+      ...pick(data, ['apiKey', 'botToken', 'webhookUrl', 'username']),
+      // 비밀번호의 앞뒤 공백은 값의 일부일 수 있어 다듬지 않는다.
+      ...(data.get('password') ? { password: String(data.get('password')) } : {}),
+    },
   };
 }

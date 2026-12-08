@@ -5,7 +5,13 @@ import {
   type UpdateChannelInput,
 } from '@naru/contracts';
 import { type Channel, Prisma, PrismaService } from '@naru/database';
-import { CURRENT_KEY_VERSION, decryptJson, encryptJson } from '@naru/shared';
+import {
+  assertSmtpTarget,
+  CURRENT_KEY_VERSION,
+  decryptJson,
+  encryptJson,
+  WebhookTargetError,
+} from '@naru/shared';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppException } from '../common/app-exception.js';
@@ -39,6 +45,7 @@ export class ChannelService {
     await assertProjectInOrganization(this.prisma, organizationId, input.projectId);
 
     this.assertWebhookHost(input);
+    await this.assertSmtpChannel(input);
 
     try {
       return await this.prisma.channel.create({
@@ -61,7 +68,8 @@ export class ChannelService {
   async update(organizationId: string, channelId: string, input: UpdateChannelInput) {
     const channel = await this.findActive(organizationId, channelId);
     const { name, enabled, maxAttempts } = input;
-    const secrets = input.config || input.credentials ? this.replaceSettings(channel, input) : {};
+    const secrets =
+      input.config || input.credentials ? await this.replaceSettings(channel, input) : {};
 
     try {
       return await this.prisma.channel.update({
@@ -104,7 +112,7 @@ export class ChannelService {
   }
 
   /** 바꾼 뒤의 모습이 생성 규칙을 만족하는지 검사한다. 보내지 않은 쪽은 기존 값을 쓴다. */
-  private replaceSettings(channel: Channel, input: UpdateChannelInput) {
+  private async replaceSettings(channel: Channel, input: UpdateChannelInput) {
     const parsed = createChannelSchema.safeParse({
       projectId: channel.projectId,
       type: channel.type,
@@ -119,6 +127,9 @@ export class ChannelService {
         parsed.error.issues.map(({ path, message }) => ({ path: path.map(String), message })),
       );
     }
+
+    // 서버 주소는 config에 있으므로 자격 증명을 바꾸지 않아도 검사한다.
+    await this.assertSmtpChannel(parsed.data);
 
     if (!input.credentials) {
       return { config: parsed.data.config };
@@ -143,6 +154,27 @@ export class ChannelService {
     });
 
     return { data };
+  }
+
+  /** 잘못된 서버를 일찍 알려준다. Worker가 접속할 때 다시 검사한다. */
+  private async assertSmtpChannel({ type, config }: CreateChannelInput): Promise<void> {
+    if (type !== 'EMAIL' || config.provider !== 'smtp') {
+      return;
+    }
+
+    try {
+      await assertSmtpTarget(config.host, config.port, {
+        allowPrivate: this.config.get('ALLOW_PRIVATE_SMTP_HOSTS', { infer: true }),
+      });
+    } catch (error) {
+      if (error instanceof WebhookTargetError) {
+        throw AppException.validation(error.message, [
+          { path: ['config', 'host'], message: error.message },
+        ]);
+      }
+
+      throw error;
+    }
   }
 
   /** 임의 URL로 서버가 요청을 보내지 않도록 웹훅 호스트를 제한한다(SSRF 완화). */

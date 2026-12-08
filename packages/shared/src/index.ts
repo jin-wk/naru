@@ -5,6 +5,8 @@ export * from './recipients.js';
 export * from './request-hash.js';
 export * from './retry.js';
 export * from './schedule.js';
+export * from './smtp.js';
+export * from './smtp-ports.js';
 export * from './status.js';
 export * from './template.js';
 export * from './webhook.js';

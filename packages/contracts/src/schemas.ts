@@ -22,11 +22,29 @@ const channelBase = {
   name,
 };
 
-const emailChannel = z.object({
+const from = z.string().min(3).max(320);
+
+// provider가 없는 설정은 Resend다. SMTP를 추가하기 전에 만든 채널이 그대로 유효해야 한다.
+const resendEmailChannel = z.object({
   ...channelBase,
   type: z.literal('EMAIL'),
   credentials: z.object({ apiKey: z.string().min(1) }).strict(),
-  config: z.object({ from: z.string().min(3).max(320) }).strict(),
+  config: z.object({ provider: z.literal('resend').optional(), from }).strict(),
+});
+
+const smtpEmailChannel = z.object({
+  ...channelBase,
+  type: z.literal('EMAIL'),
+  credentials: z.object({ username: z.string().min(1), password: z.string().min(1) }).strict(),
+  config: z
+    .object({
+      provider: z.literal('smtp'),
+      from,
+      host: z.string().trim().min(1).max(253),
+      // 허용 포트는 API와 Worker가 접속 검사에서 확인한다.
+      port: z.coerce.number().int().min(1).max(65535),
+    })
+    .strict(),
 });
 
 const slackChannel = z
@@ -76,7 +94,8 @@ const telegramChannel = z.object({
 });
 
 export const createChannelSchema = z.union([
-  emailChannel,
+  resendEmailChannel,
+  smtpEmailChannel,
   slackChannel,
   discordChannel,
   telegramChannel,

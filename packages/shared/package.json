@@ -8,6 +8,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./smtp-ports": {
+      "types": "./dist/smtp-ports.d.ts",
+      "default": "./dist/smtp-ports.js"
+    },
     "./template": {
       "types": "./dist/template.d.ts",
       "default": "./dist/template.js"

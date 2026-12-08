@@ -30,7 +30,7 @@ flowchart LR
   Worker[Worker<br/>NestJS standalone] -->|poll outbox| PG
   Worker -->|enqueue| Q[(Valkey<br/>BullMQ)]
   Q --> Worker
-  Worker -->|Provider Adapter| P[Resend · Slack · Discord · Telegram]
+  Worker -->|Provider Adapter| P[Resend · SMTP · Slack · Discord · Telegram]
   Worker -->|attempts, status| PG
   Worker -->|signed webhook| Customer[Customer endpoint]
 ```
@@ -115,7 +115,7 @@ type SendMessageResult =
 
 ## 한계와 앞으로
 
-- 실제 서버 발송은 Email(Resend)과 Slack만 확인했습니다. Discord와 Telegram은 로컬 서버로 요청 형식과 실패 분류만 확인했습니다.
+- 실제 서버 발송은 Email(Resend, SMTP)과 Slack만 확인했습니다. Discord와 Telegram은 로컬 서버로 요청 형식과 실패 분류만 확인했습니다.
 - Slack DM, 멤버 초대, 과금(결제)은 아직 없습니다.
 - Circuit Breaker 상태는 Worker 프로세스 메모리에 있어 Worker끼리 공유하지 않습니다.
 - 기본 한도값(요청 한도, 월 상한)은 추정치라 실제 트래픽으로 조정해야 합니다.

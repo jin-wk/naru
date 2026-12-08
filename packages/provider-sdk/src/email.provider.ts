@@ -1,4 +1,5 @@
 import { httpFailure, isRecord, permanentFailure, postJson } from './http.js';
+import { SmtpProvider } from './smtp.provider.js';
 import type {
   MessageProvider,
   ProviderOptions,
@@ -10,12 +11,19 @@ const DEFAULT_BASE_URL = 'https://api.resend.com';
 
 export class EmailProvider implements MessageProvider {
   private readonly baseUrl: string;
+  private readonly smtp: SmtpProvider;
 
   constructor(options: ProviderOptions = {}) {
+    this.smtp = new SmtpProvider(options);
     this.baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
   }
 
   async send(input: SendMessageInput): Promise<SendMessageResult> {
+    // 방식이 없는 설정은 Resend다.
+    if (input.config.provider === 'smtp') {
+      return this.smtp.send(input);
+    }
+
     const apiKey = input.credentials.apiKey;
     const from = input.config.from;
 

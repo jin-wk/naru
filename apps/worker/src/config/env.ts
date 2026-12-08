@@ -48,6 +48,13 @@ export const workerEnvSchema = z.object({
       .default('false')
       .transform((value) => value === 'true'),
   ),
+  // 로컬 개발용: SMTP의 내부 주소, 임의 포트, 평문 접속을 허용한다. 운영에서는 켜지 않는다.
+  ALLOW_PRIVATE_SMTP_HOSTS: emptyAsUndefined(
+    z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+  ),
   // Reconciler. SENDING_STALE_MS는 SEND_TIMEOUT_MS보다 커야 한다.
   RECONCILE_INTERVAL_MS: positiveInt(15_000),
   SENDING_STALE_MS: positiveInt(60_000),
