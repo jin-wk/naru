@@ -10,11 +10,9 @@ export interface WebhookEndpoint {
   createdAt: string;
 }
 
-export interface WebhookEvent {
+export type WebhookEvent = {
   id: string;
   endpointId: string;
-  eventType: WebhookEventType;
-  payload: { messageId: string; channelType: ChannelType };
   status: 'PENDING' | 'SENDING' | 'RETRY_WAIT' | 'DELIVERED' | 'FAILED';
   attemptCount: number;
   nextAttemptAt: string | null;
@@ -22,7 +20,16 @@ export interface WebhookEvent {
   lastError: string | null;
   createdAt: string;
   deliveredAt: string | null;
-}
+} & (
+  | {
+      eventType: 'delivery.sent' | 'delivery.failed';
+      payload: { messageId: string; channelType: ChannelType };
+    }
+  | {
+      eventType: 'campaign.failed';
+      payload: { campaignId: string; campaignName: string; reason: string | null };
+    }
+);
 
 export interface Template {
   id: string;

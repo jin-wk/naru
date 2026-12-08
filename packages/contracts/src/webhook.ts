@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const WEBHOOK_EVENT_TYPES = ['delivery.sent', 'delivery.failed'] as const;
+export const WEBHOOK_EVENT_TYPES = ['delivery.sent', 'delivery.failed', 'campaign.failed'] as const;
 
 export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 

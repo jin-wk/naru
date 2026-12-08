@@ -58,10 +58,9 @@
 ### 기능
 - **다른 메일 서비스 지원**: 지금 Email은 Resend만 쓴다(`packages/provider-sdk/src/email.provider.ts`, 채널마다 `apiKey`와 `from`). SES, SMTP 등은 어댑터와 채널 종류를 추가하는 방식으로 확장한다.
 - **과금**: 결제 대행사, 과금 단위, 플랜을 정해야 한다. 월 상한은 조직별 값(`monthly_delivery_limit`)만 있고 플랜별 값은 없다.
-- **캠페인 실패 알림**: 지금은 실행 기록에만 남는다. Webhook 이벤트 등으로 알린다.
 - **캠페인 API Key 엔드포인트와 SDK**: 지금은 대시보드(Clerk)에서만 다룬다.
 - **Slack/Discord DM**: 사용자 ID로 보내기. 필요한 고객이 생기면 Provider에서 `to`가 있을 때만 그 사용자에게 보내는 갈래를 추가한다(Telegram이 같은 방식으로 이미 `to`를 쓴다).
-- **멤버 초대**, 대시보드의 사용량 표시, 캠페인 받는 사람을 연락처 목록으로 분리.
+- **멤버 초대**, 캠페인 받는 사람을 연락처 목록으로 분리.
 
 ### 운영
 - **Neon DB 마이그레이션 적용**: `batch`, `usage_limit`, `campaign` 세 개가 아직 적용되지 않았다.

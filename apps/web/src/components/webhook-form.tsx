@@ -6,11 +6,13 @@ import { Button, ErrorMessage, TextField } from './ui';
 export const EVENT_LABELS: Record<WebhookEventType, string> = {
   'delivery.sent': '발송 성공',
   'delivery.failed': '최종 실패',
+  'campaign.failed': '캠페인 실행 실패',
 };
 
 const EVENT_HINTS: Record<WebhookEventType, string> = {
   'delivery.sent': '채널로 보내는 데 성공했을 때',
   'delivery.failed': '자동 재시도까지 모두 실패했을 때',
+  'campaign.failed': '예정된 캠페인을 보내지 못하고 넘어갔을 때',
 };
 
 const URL_ERRORS: Record<string, string> = {

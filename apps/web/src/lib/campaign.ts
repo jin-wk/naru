@@ -21,7 +21,7 @@ export function scheduleLabel(
 export const audienceLabel = (recipientCount: number) =>
   recipientCount > 0 ? `${recipientCount.toLocaleString()}명` : '채널로 1건';
 
-const REASONS: Record<string, string> = {
+export const REASONS: Record<string, string> = {
   MISSED: '예정 시각에 실행하지 못해 건너뜀',
   USAGE_LIMIT_EXCEEDED: '이번 달 발송 상한이 모자람',
   CHANNEL_NOT_AVAILABLE: '채널이 없거나 꺼져 있음',

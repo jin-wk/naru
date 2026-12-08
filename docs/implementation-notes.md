@@ -226,7 +226,9 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 | `GET /v1/webhooks/:id/events` | 전달 이력(커서 페이지네이션) |
 | `POST /v1/webhooks/events/:eventId/redeliver` | 최종 실패한 이벤트 재전송 |
 
-- 이벤트는 `delivery.sent`, `delivery.failed`(최종 실패만)이며 본문과 수신자는 담지 않습니다. 형식: `{ id, type, createdAt, data: { messageId, deliveryId, channelId, channelType, attemptCount, errorCode } }`
+- 이벤트는 `delivery.sent`, `delivery.failed`(최종 실패만), `campaign.failed`이며 본문과 수신자는 담지 않습니다. 형식: `{ id, type, createdAt, data }`
+  - `delivery.*`의 `data`: `{ messageId, deliveryId, channelId, channelType, attemptCount, errorCode }`
+  - `campaign.failed`의 `data`: `{ campaignId, campaignName, runId, occurrenceAt, status, reason }`. 실행이 아무것도 보내지 못한 경우(`FAILED`, `SKIPPED`)에 실행마다 한 번 보냅니다.
 - Delivery 상태 전이와 같은 트랜잭션에서 이벤트와 Outbox를 기록하고, 별도의 `webhook` 큐에서 전달합니다.
 - 2xx만 성공입니다. 10초 타임아웃, 총 8회, 30초부터 두 배씩(최대 32분) 재시도합니다. 리다이렉트는 따라가지 않습니다.
 - 전달은 at-least-once이고 순서를 보장하지 않습니다. 수신 측은 `id`로 중복을 걸러야 합니다.

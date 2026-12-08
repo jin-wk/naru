@@ -25,7 +25,7 @@ export interface VerifyWebhookInput {
 
 export interface WebhookEvent {
   id: string;
-  type: 'delivery.sent' | 'delivery.failed';
+  type: 'delivery.sent' | 'delivery.failed' | 'campaign.failed';
   createdAt: string;
   data: Record<string, unknown>;
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useApi } from '../lib/api';
+import { REASONS } from '../lib/campaign';
 import { formatDate } from '../lib/format';
 import { queryKeys, useWebhookEvents } from '../lib/queries';
 import type { WebhookEndpoint, WebhookEvent } from '../lib/types';
@@ -17,6 +18,8 @@ const ERRORS: Record<string, string> = {
   BLOCKED_ADDRESS: '허용되지 않는 주소라서 보내지 않았습니다.',
   ENDPOINT_DISABLED: '삭제되었거나 중지된 Webhook이라서 보내지 않았습니다.',
 };
+
+const linkClass = 'text-xs font-medium text-muted underline underline-offset-2 hover:text-ink';
 
 /** 제목의 '발송 성공'과 헷갈리지 않게, 여기의 상태는 Webhook '전달'로 쓴다. */
 function EventStatus({ status }: { status: WebhookEvent['status'] }) {
@@ -68,10 +71,16 @@ export function WebhookEventsPanel({
           <li key={event.id} className="space-y-1.5 py-3 text-sm">
             <div className="flex items-center justify-between gap-3">
               <p className="font-semibold">
-                {CHANNEL_NAMES[event.payload.channelType]} {EVENT_LABELS[event.eventType]} 알림
+                {event.eventType === 'campaign.failed'
+                  ? event.payload.campaignName
+                  : CHANNEL_NAMES[event.payload.channelType]}{' '}
+                {EVENT_LABELS[event.eventType]} 알림
               </p>
               <EventStatus status={event.status} />
             </div>
+            {event.eventType === 'campaign.failed' && event.payload.reason && (
+              <p className="text-xs">{REASONS[event.payload.reason] ?? event.payload.reason}</p>
+            )}
             <p className="text-xs text-muted">
               {formatDate(event.createdAt)}, {event.attemptCount}회 시도
               {event.lastStatusCode !== null && `, 응답 ${event.lastStatusCode}`}
@@ -85,13 +94,23 @@ export function WebhookEventsPanel({
               <p className="text-xs text-muted">다음 시도 {formatDate(event.nextAttemptAt)}</p>
             )}
             <div className="flex items-center justify-between gap-3">
-              <Link
-                to="/projects/$projectId/messages/$messageId"
-                params={{ projectId: endpoint.projectId, messageId: event.payload.messageId }}
-                className="text-xs font-medium text-muted underline underline-offset-2 hover:text-ink"
-              >
-                메시지 보기
-              </Link>
+              {event.eventType === 'campaign.failed' ? (
+                <Link
+                  to="/projects/$projectId/campaigns/$campaignId"
+                  params={{ projectId: endpoint.projectId, campaignId: event.payload.campaignId }}
+                  className={linkClass}
+                >
+                  캠페인 보기
+                </Link>
+              ) : (
+                <Link
+                  to="/projects/$projectId/messages/$messageId"
+                  params={{ projectId: endpoint.projectId, messageId: event.payload.messageId }}
+                  className={linkClass}
+                >
+                  메시지 보기
+                </Link>
+              )}
               {event.status === 'FAILED' && (
                 <Button
                   variant="secondary"

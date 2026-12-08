@@ -254,6 +254,17 @@ export async function campaignScenarios(h) {
   const doomedChannel = await channelOf('camp-doomed');
   const doomed = (await create({ name: 'doomed', channelId: doomedChannel })).body;
 
+  const subscribe = async (path, events) => {
+    await h.call('/v1/webhooks', {
+      headers: as,
+      body: { projectId: project.id, url: h.sink + path, events },
+    });
+
+    return () => h.sinkRequests(path);
+  };
+  const alerts = await subscribe('/webhook/ok/campaign-alert', ['campaign.failed']);
+  const deliveryOnly = await subscribe('/webhook/ok/campaign-delivery', ['delivery.failed']);
+
   await h.prisma.channel.update({ where: { id: doomedChannel }, data: { enabled: false } });
   await makeDue(doomed.id, latestOccurrence(doomed.time));
   await h.until('failed run', async () => (await runsOf(doomed.id)).length === 1);
@@ -265,6 +276,22 @@ export async function campaignScenarios(h) {
   assert.equal(failed.batchId, null);
   assert.ok((await row(doomed.id)).nextRunAt > new Date());
   h.check('campaign channel', 'a disabled channel failed only that run with CHANNEL_NOT_AVAILABLE');
+
+  await h.until('campaign alert', async () => (await alerts()).length === 1);
+  await sleep(800);
+  assert.equal((await alerts()).length, 1);
+  assert.equal((await deliveryOnly()).length, 0);
+  const alert = JSON.parse((await alerts())[0].body);
+  assert.equal(alert.type, 'campaign.failed');
+  assert.deepEqual(alert.data, {
+    campaignId: doomed.id,
+    campaignName: 'doomed',
+    runId: failed.id,
+    occurrenceAt: failed.occurrenceAt.toISOString(),
+    status: 'FAILED',
+    reason: 'CHANNEL_NOT_AVAILABLE',
+  });
+  h.check('campaign alert', 'one event for the failed run, only to campaign.failed subscribers');
 
   // 7. 중지하면 실행하지 않고, 재개하면 다음 시각이 다시 계산된다. 목록과 기록 조회, 다른 조직 격리.
   const pausedTime = hhmm(-5 * MINUTE);

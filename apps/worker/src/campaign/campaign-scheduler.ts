@@ -13,6 +13,7 @@ import {
   type Prisma,
   PrismaService,
   prepareBatch,
+  publishCampaignFailureWebhooks,
   reserveUsage,
   UsageLimitExceededError,
 } from '@notifyhub/database';
@@ -173,9 +174,13 @@ export class CampaignScheduler implements OnApplicationBootstrap, OnModuleDestro
         continue;
       }
 
-      await tx.campaignRun.create({
+      const run = await tx.campaignRun.create({
         data: { organizationId: campaign.organizationId, campaignId: campaign.id, ...record },
       });
+
+      if (run.status !== 'CREATED') {
+        await publishCampaignFailureWebhooks(tx, campaign, run);
+      }
     }
 
     await tx.campaign.update({

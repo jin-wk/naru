@@ -44,17 +44,58 @@ export async function createWebhookEnqueueEvent(
 export async function publishDeliveryWebhooks(
   tx: Prisma.TransactionClient,
   deliveryId: string,
-  eventType: WebhookEventType,
+  eventType: Extract<WebhookEventType, `delivery.${string}`>,
 ): Promise<void> {
   const delivery = await tx.delivery.findUniqueOrThrow({
     where: { id: deliveryId },
     include: { channel: { select: { type: true, projectId: true } } },
   });
 
+  await publishToSubscribers(
+    tx,
+    { organizationId: delivery.organizationId, projectId: delivery.channel.projectId },
+    eventType,
+    {
+      messageId: delivery.messageId,
+      deliveryId: delivery.id,
+      channelId: delivery.channelId,
+      channelType: delivery.channel.type,
+      attemptCount: delivery.attemptCount,
+      errorCode: delivery.lastErrorCode,
+    },
+  );
+}
+
+/**
+ * 아무것도 보내지 못한 캠페인 실행(FAILED, SKIPPED)을 알린다.
+ * 실행 기록을 만든 트랜잭션 안에서만 호출해야 실행 한 번에 이벤트 한 번이 보장된다.
+ * 보낸 뒤의 실패는 받는 사람마다 delivery.failed로 알린다.
+ */
+export async function publishCampaignFailureWebhooks(
+  tx: Prisma.TransactionClient,
+  campaign: { id: string; name: string; organizationId: string; projectId: string },
+  run: { id: string; occurrenceAt: Date; status: string; reason: string | null },
+): Promise<void> {
+  await publishToSubscribers(tx, campaign, 'campaign.failed', {
+    campaignId: campaign.id,
+    campaignName: campaign.name,
+    runId: run.id,
+    occurrenceAt: run.occurrenceAt.toISOString(),
+    status: run.status,
+    reason: run.reason,
+  });
+}
+
+async function publishToSubscribers(
+  tx: Prisma.TransactionClient,
+  scope: { organizationId: string; projectId: string },
+  eventType: WebhookEventType,
+  payload: Prisma.InputJsonObject,
+): Promise<void> {
   const endpoints = await tx.webhookEndpoint.findMany({
     where: {
-      organizationId: delivery.organizationId,
-      projectId: delivery.channel.projectId,
+      organizationId: scope.organizationId,
+      projectId: scope.projectId,
       enabled: true,
       deletedAt: null,
       events: { has: eventType },
@@ -65,17 +106,10 @@ export async function publishDeliveryWebhooks(
   for (const endpoint of endpoints) {
     const event = await tx.webhookEvent.create({
       data: {
-        organizationId: delivery.organizationId,
+        organizationId: scope.organizationId,
         endpointId: endpoint.id,
         eventType,
-        payload: {
-          messageId: delivery.messageId,
-          deliveryId: delivery.id,
-          channelId: delivery.channelId,
-          channelType: delivery.channel.type,
-          attemptCount: delivery.attemptCount,
-          errorCode: delivery.lastErrorCode,
-        },
+        payload,
       },
     });
 
