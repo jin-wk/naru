@@ -2,9 +2,12 @@ packages:
   - apps/*
   - packages/*
   - tests
-onlyBuiltDependencies:
-  - "@nestjs/core"
-  - "@prisma/client"
-  - "@prisma/engines"
-  - prisma
-  - esbuild
+allowBuilds:
+  "@prisma/engines": true
+  prisma: true
+  "@clerk/shared": false
+  "@scarf/scarf": false
+  msgpackr-extract: false
+permissions:
+  "@tanstack/react-router":
+    skills: false
