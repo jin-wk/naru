@@ -1,7 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CreateWebhookInput, ListWebhookEventsQuery } from '@notifyhub/contracts';
+import type {
+  CreateWebhookInput,
+  ListWebhookEventsQuery,
+  UpdateWebhookInput,
+} from '@notifyhub/contracts';
 import { createWebhookEnqueueEvent, type Prisma, PrismaService } from '@notifyhub/database';
 import {
   assertWebhookTarget,
@@ -74,6 +78,33 @@ export class WebhookService {
     });
 
     return { data };
+  }
+
+  /** 서명 secret은 그대로다. Worker는 보낼 때 주소를 읽으므로 대기 중인 이벤트도 새 주소로 간다. */
+  async update(organizationId: string, webhookId: string, input: UpdateWebhookInput) {
+    const where = { id: webhookId, organizationId, deletedAt: null };
+    const endpoint = await this.prisma.webhookEndpoint.findFirst({ where, select: { id: true } });
+
+    if (!endpoint) {
+      throw AppException.notFound('Webhook not found');
+    }
+
+    if (input.url) {
+      await this.assertTarget(input.url);
+    }
+
+    // 주소를 검사하는 동안 삭제됐으면 바꾸지 않는다.
+    const [updated] = await this.prisma.webhookEndpoint.updateManyAndReturn({
+      where,
+      data: { url: input.url, events: input.events },
+      select: ENDPOINT_FIELDS,
+    });
+
+    if (!updated) {
+      throw AppException.notFound('Webhook not found');
+    }
+
+    return updated;
   }
 
   /** 이력을 남기기 위해 표시만 한다. 대기 중인 이벤트는 Worker가 보내지 않고 FAILED로 끝낸다. */

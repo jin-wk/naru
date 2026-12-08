@@ -35,6 +35,7 @@ function Webhooks({ projectId }: { projectId: string }) {
   const [creating, setCreating] = useState(false);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const viewing = webhooks.data?.data.find((endpoint) => endpoint.id === viewingId);
+  const [editing, setEditing] = useState<WebhookEndpoint | null>(null);
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.webhooks(projectId) });
 
   const create = useMutation({
@@ -47,6 +48,15 @@ function Webhooks({ projectId }: { projectId: string }) {
     gcTime: 0,
     onSuccess: async () => {
       setCreating(false);
+      await refresh();
+    },
+  });
+
+  const update = useMutation({
+    mutationFn: ({ id, ...input }: { id: string; url: string; events: WebhookEventType[] }) =>
+      api<WebhookEndpoint>(`/v1/webhooks/${id}`, { method: 'PATCH', body: input }),
+    onSuccess: async () => {
+      setEditing(null);
       await refresh();
     },
   });
@@ -124,6 +134,15 @@ function Webhooks({ projectId }: { projectId: string }) {
                       전달 이력
                     </Button>
                     <Button
+                      variant="ghost"
+                      onClick={() => {
+                        update.reset();
+                        setEditing(endpoint);
+                      }}
+                    >
+                      수정
+                    </Button>
+                    <Button
                       variant="danger"
                       disabled={remove.isPending}
                       onClick={() => {
@@ -151,6 +170,19 @@ function Webhooks({ projectId }: { projectId: string }) {
       {creating && (
         <Modal title="Webhook 추가" onClose={() => setCreating(false)}>
           <WebhookForm pending={create.isPending} error={create.error} onSubmit={create.mutate} />
+        </Modal>
+      )}
+      {editing && (
+        <Modal title="Webhook 수정" onClose={() => setEditing(null)}>
+          <p className="text-sm text-muted">
+            서명 secret은 바뀌지 않습니다. 아직 보내지 못한 이벤트는 새 주소로 전달합니다.
+          </p>
+          <WebhookForm
+            initial={editing}
+            pending={update.isPending}
+            error={update.error}
+            onSubmit={(input) => update.mutate({ id: editing.id, ...input })}
+          />
         </Modal>
       )}
       {viewing && <WebhookEventsPanel endpoint={viewing} onClose={() => setViewingId(null)} />}

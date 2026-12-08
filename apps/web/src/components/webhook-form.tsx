@@ -36,15 +36,20 @@ function readable(error: unknown) {
 }
 
 export function WebhookForm({
+  initial,
   pending,
   error,
   onSubmit,
 }: {
+  /** 수정할 때의 현재 값. 없으면 새로 등록한다. */
+  initial?: { url: string; events: WebhookEventType[] };
   pending: boolean;
   error: unknown;
   onSubmit: (input: { url: string; events: WebhookEventType[] }) => void;
 }) {
-  const [events, setEvents] = useState<WebhookEventType[]>([...WEBHOOK_EVENT_TYPES]);
+  const [events, setEvents] = useState<WebhookEventType[]>(
+    initial?.events ?? [...WEBHOOK_EVENT_TYPES],
+  );
 
   return (
     <form
@@ -63,6 +68,7 @@ export function WebhookForm({
         required
         maxLength={2000}
         placeholder="https://example.com/notifyhub"
+        defaultValue={initial?.url}
       />
       <fieldset className="space-y-2">
         <legend className="mb-1.5 text-sm font-medium">알려줄 결과</legend>
@@ -89,7 +95,7 @@ export function WebhookForm({
       </fieldset>
       <ErrorMessage error={readable(error)} />
       <Button type="submit" disabled={pending || events.length === 0}>
-        Webhook 등록
+        {initial ? '저장' : 'Webhook 등록'}
       </Button>
     </form>
   );

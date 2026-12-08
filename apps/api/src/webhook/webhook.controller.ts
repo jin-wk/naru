@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -16,6 +17,8 @@ import {
   type ListWebhookEventsQuery,
   listWebhookEventsQuerySchema,
   listWebhooksQuerySchema,
+  type UpdateWebhookInput,
+  updateWebhookSchema,
 } from '@notifyhub/contracts';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
@@ -47,6 +50,16 @@ export class WebhookController {
     @Query({ schema: listWebhooksQuerySchema }) query: { projectId: string },
   ) {
     return this.webhooks.list(tenant.organizationId, query.projectId);
+  }
+
+  @ApiOperation({ summary: 'Webhook 수정 (받을 주소, 알려줄 결과). 서명 secret은 유지' })
+  @Patch(':webhookId')
+  update(
+    @CurrentTenant() tenant: TenantContext,
+    @Param('webhookId') webhookId: string,
+    @Body({ schema: updateWebhookSchema }) body: UpdateWebhookInput,
+  ) {
+    return this.webhooks.update(tenant.organizationId, webhookId, body);
   }
 
   @ApiOperation({ summary: 'Webhook 삭제 (이벤트 이력은 남는다)' })

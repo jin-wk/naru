@@ -266,6 +266,34 @@ export async function webhookScenarios(h) {
     h.check('webhook deleted endpoint', 'pending event dropped, no new events, history kept');
   }
 
+  // 주소와 구독 결과를 바꾸면 다음 이벤트부터 적용되고, 서명 secret은 그대로다
+  {
+    const s = await setup();
+    const endpoint = await s.endpoint('ok', ['delivery.failed']);
+    const moved = { ...endpoint, path: `${endpoint.path}-moved` };
+    const patch = (body, headers) =>
+      h.request(`/v1/webhooks/${endpoint.id}`, { method: 'PATCH', body, headers });
+
+    const updated = await patch({ url: h.sink + moved.path, events: ['delivery.sent'] });
+    assert.equal(updated.status, 200);
+    assert.deepEqual(updated.body.events, ['delivery.sent']);
+    assert.ok(!('secret' in updated.body) && !('secretEnc' in updated.body));
+    await s.send(await s.channel('ok'));
+    await h.until('moved webhook', async () => (await requests(moved)).length === 1);
+    verify(moved, (await requests(moved))[0]);
+    assert.equal((await requests(endpoint)).length, 0);
+
+    assert.equal((await patch({})).status, 400);
+    assert.equal((await patch({ events: [] })).status, 400);
+    assert.equal((await patch({ enabled: false })).status, 400);
+    assert.equal((await patch({ url: 'not a url' })).status, 400);
+    const intruder = { 'x-test-user': 'e2e-intruder' };
+    assert.equal((await patch({ events: ['delivery.sent'] }, intruder)).status, 404);
+    await h.request(`/v1/webhooks/${endpoint.id}`, { method: 'DELETE' });
+    assert.equal((await patch({ events: ['delivery.sent'] })).status, 404);
+    h.check('webhook update', 'new URL and events applied, same secret, 400/404 guards');
+  }
+
   // SSRF: 허용 설정이 없는 Worker는 내부 주소로 연결하지 않고, API는 등록을 거절한다
   {
     const s = await setup();
@@ -296,7 +324,14 @@ export async function webhookScenarios(h) {
       assert.equal((await register(url)).status, 400, url);
     }
 
-    assert.equal((await register('https://8.8.8.8/hook')).status, 201);
+    const registered = await register('https://8.8.8.8/hook');
+    assert.equal(registered.status, 201);
+    const repoint = await h.request(`/v1/webhooks/${registered.body.id}`, {
+      base: strict.url,
+      method: 'PATCH',
+      body: { url: 'https://127.0.0.1/hook' },
+    });
+    assert.equal(repoint.status, 400);
     h.check('webhook SSRF at registration', 'internal and non-https URLs rejected');
     await h.stop(strict.child);
   }
