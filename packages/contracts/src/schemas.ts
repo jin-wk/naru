@@ -5,6 +5,9 @@ const name = z.string().trim().min(1).max(100);
 export const createProjectSchema = z.object({ name });
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 
+export const updateProjectSchema = z.object({ name });
+export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
+
 export const updateOrganizationSchema = z.object({ name });
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
 

@@ -7,7 +7,7 @@ export async function assertProjectInOrganization(
   projectId: string,
 ): Promise<void> {
   const project = await prisma.project.findFirst({
-    where: { id: projectId, organizationId },
+    where: { id: projectId, organizationId, deletedAt: null },
     select: { id: true },
   });
 

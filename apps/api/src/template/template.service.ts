@@ -59,7 +59,7 @@ export class TemplateService {
 
   async update(organizationId: string, templateId: string, input: UpdateTemplateInput) {
     const current = await this.prisma.template.findFirst({
-      where: { id: templateId, organizationId },
+      where: { id: templateId, organizationId, project: { deletedAt: null } },
     });
 
     if (!current) {
@@ -96,7 +96,7 @@ export class TemplateService {
   /** 보낸 메시지는 치환된 본문을 따로 저장하므로 템플릿은 완전히 지운다. */
   async remove(organizationId: string, templateId: string): Promise<void> {
     const { count } = await this.prisma.template.deleteMany({
-      where: { id: templateId, organizationId },
+      where: { id: templateId, organizationId, project: { deletedAt: null } },
     });
 
     if (count === 0) {

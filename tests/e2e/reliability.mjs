@@ -26,6 +26,7 @@ import { batchScenarios } from './batch.mjs';
 import { campaignScenarios } from './campaign.mjs';
 import { channelScenarios } from './channels.mjs';
 import { dashboardMessageScenarios } from './dashboard-messages.mjs';
+import { projectScenarios } from './projects.mjs';
 import { rateLimitScenarios } from './rate-limit.mjs';
 import { scheduledScenarios } from './scheduled.mjs';
 import { templateScenarios } from './templates.mjs';
@@ -507,6 +508,18 @@ async function scenarios() {
     until,
     check,
     stop,
+    startWorker,
+    sinkRequests,
+  });
+
+  await projectScenarios({
+    sink: SINK,
+    prisma,
+    slackQueue,
+    call,
+    request,
+    until,
+    check,
     startWorker,
     sinkRequests,
   });

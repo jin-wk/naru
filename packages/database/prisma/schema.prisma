@@ -140,6 +140,7 @@ model Project {
   name           String
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at") // 발송 이력을 남기기 위한 soft delete
 
   organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   apiKeys         ApiKey[]
