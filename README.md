@@ -140,7 +140,7 @@ apps/
 packages/
   database/   Prisma 스키마·마이그레이션, 대량 발송·사용량 접수 로직
   contracts/  zod 요청 스키마, 에러 코드, 큐·잡 타입
-  provider-sdk/ MessageProvider 인터페이스 + 4개 어댑터
+  providers/    MessageProvider 인터페이스 + 4개 어댑터(Email은 Resend·SMTP)
   shared/     암호화, 상태 전이, 일정 계산, 환경 변수 로더
   sdk/        고객용 TypeScript SDK
 tests/

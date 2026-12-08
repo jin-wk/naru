@@ -1,6 +1,6 @@
 # Provider Adapter 설계
 
-## 인터페이스 (`packages/provider-sdk`)
+## 인터페이스 (`packages/providers`)
 
 CLAUDE.md의 `send` 단일 메서드를 유지하고, 입출력 타입만 구체화한다.
 

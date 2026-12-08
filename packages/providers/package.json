@@ -1,5 +1,5 @@
 {
-  "name": "@naru/provider-sdk",
+  "name": "@naru/providers",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,8 +17,5 @@
     "@naru/contracts": "workspace:*",
     "@naru/shared": "workspace:*",
     "nodemailer": "^10.6.4"
-  },
-  "devDependencies": {
-    "@types/nodemailer": "^8.0.2"
   }
 }

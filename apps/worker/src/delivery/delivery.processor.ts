@@ -6,7 +6,7 @@ import {
   publishDeliveryWebhooks,
   refreshMessageStatus,
 } from '@naru/database';
-import type { SendMessageResult } from '@naru/provider-sdk';
+import type { SendMessageResult } from '@naru/providers';
 import {
   CircuitBreaker,
   type CircuitOutcome,

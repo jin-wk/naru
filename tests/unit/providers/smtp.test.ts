@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { type AddressInfo, createServer, type Socket } from 'node:net';
 import { after, before, describe, it } from 'node:test';
-import { EmailProvider, type SendMessageInput } from '@naru/provider-sdk';
+import { EmailProvider, type SendMessageInput } from '@naru/providers';
 
 /** 받는 주소와 비밀번호에 따라 다르게 답하는 평문 SMTP 서버 */
 const received: string[] = [];

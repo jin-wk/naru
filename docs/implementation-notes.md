@@ -101,7 +101,7 @@ type SendMessageResult =
 ```
 
 - 어댑터는 예외 대신 `retryable` 여부가 담긴 결과 타입을 반환하고, Worker는 분기만 합니다.
-- 새 Provider는 어댑터 파일과 레지스트리 등록만으로 추가됩니다. Email(Resend), Slack, Discord, Telegram 어댑터가 `packages/provider-sdk`에 구현되어 있고, SDK 없이 `fetch`만 사용합니다.
+- 새 Provider는 어댑터 파일과 레지스트리 등록만으로 추가됩니다. Email(Resend), Slack, Discord, Telegram 어댑터가 `packages/providers`에 구현되어 있고, SDK 없이 `fetch`만 사용합니다.
 - 실패 분류: 5xx·429·네트워크·타임아웃은 재시도 가능, 그 외 4xx는 영구 실패입니다. Slack Web API처럼 HTTP 200에 `ok:false`로 실패를 알리는 경우도 본문의 오류 코드로 분류합니다.
 - 사용자가 등록하는 웹훅 URL은 기본적으로 Slack/Discord 공식 호스트(HTTPS)만 허용해 SSRF를 완화합니다.
 
@@ -134,7 +134,7 @@ apps/
 packages/
   database/   Prisma 스키마·마이그레이션, 클라이언트 팩토리
   contracts/  zod 요청 스키마, 에러 코드, 큐·잡 타입
-  provider-sdk/ MessageProvider 인터페이스 + Email/Slack/Discord/Telegram 어댑터
+  providers/    MessageProvider 인터페이스 + Email/Slack/Discord/Telegram 어댑터
   shared/     AES-256-GCM 암호화, 상태 전이·Message 상태 파생, 환경 변수 로더
 tests/
   unit/       패키지별 단위 테스트

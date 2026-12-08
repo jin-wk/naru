@@ -25,7 +25,7 @@ naru/
 ├─ packages/
 │  ├─ database/               # Prisma schema, client, 트랜잭션 헬퍼, 마이그레이션
 │  ├─ contracts/              # API DTO 스키마(zod), 에러 코드, 큐/잡 payload 타입
-│  ├─ provider-sdk/           # MessageProvider 인터페이스 + 4개 어댑터
+│  ├─ providers/              # MessageProvider 인터페이스 + 4개 어댑터
 │  └─ shared/                 # 상태 전이 함수, 암호화, 로거, 유틸
 ├─ docs/
 ├─ docker-compose.yml         # postgres(dev 대체용), valkey
@@ -34,8 +34,8 @@ naru/
 
 ### 의존 방향 (단방향)
 
-`apps/*` → `packages/provider-sdk`, `packages/database`, `packages/contracts`, `packages/shared`
-`provider-sdk` → `contracts`, `shared` 만. `database`는 어떤 앱도 import하지 않음. 어댑터끼리 import 금지.
+`apps/*` → `packages/providers`, `packages/database`, `packages/contracts`, `packages/shared`
+`providers` → `contracts`, `shared` 만. `database`는 어떤 앱도 import하지 않음. 어댑터끼리 import 금지.
 
 ### 도메인 로직 공유 방식 (트레이드오프)
 

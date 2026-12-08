@@ -20,7 +20,7 @@
     "@nestjs/testing": "^12.6.3",
     "@naru/contracts": "workspace:*",
     "@naru/database": "workspace:*",
-    "@naru/provider-sdk": "workspace:*",
+    "@naru/providers": "workspace:*",
     "@naru/sdk": "workspace:*",
     "@naru/shared": "workspace:*",
     "bullmq": "^6.7.10",

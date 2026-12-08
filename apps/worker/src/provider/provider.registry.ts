@@ -5,7 +5,7 @@ import {
   type MessageProvider,
   SlackProvider,
   TelegramProvider,
-} from '@naru/provider-sdk';
+} from '@naru/providers';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { WorkerEnv } from '../config/env.js';

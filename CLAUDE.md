@@ -245,7 +245,7 @@ apps/
 packages/
   database/
   contracts/
-  provider-sdk/
+  providers/
   shared/
 
 tests/
