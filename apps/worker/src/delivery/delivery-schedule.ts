@@ -1,5 +1,5 @@
-import { createEnqueueEvent, type Prisma, publishDeliveryWebhooks } from '@notifyhub/database';
-import { computeRetryDelayMs } from '@notifyhub/shared';
+import { createEnqueueEvent, type Prisma, publishDeliveryWebhooks } from '@naru/database';
+import { computeRetryDelayMs } from '@naru/shared';
 
 export interface ScheduledDelivery {
   id: string;

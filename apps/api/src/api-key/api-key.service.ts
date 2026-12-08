@@ -1,6 +1,6 @@
+import type { CreateApiKeyInput } from '@naru/contracts';
+import { PrismaService } from '@naru/database';
 import { Injectable } from '@nestjs/common';
-import type { CreateApiKeyInput } from '@notifyhub/contracts';
-import { PrismaService } from '@notifyhub/database';
 import { AppException } from '../common/app-exception.js';
 import { assertProjectInOrganization } from '../common/project.js';
 import { generateApiKey } from './api-key.util.js';

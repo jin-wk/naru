@@ -1,4 +1,4 @@
-import { idempotencyKeySchema } from '@notifyhub/contracts';
+import { idempotencyKeySchema } from '@naru/contracts';
 import { AppException } from '../common/app-exception.js';
 
 export const IDEMPOTENCY_API_HEADER = {

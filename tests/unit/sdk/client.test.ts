@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { NotifyHub, NotifyHubConnectionError, NotifyHubError } from '@notifyhub/sdk';
+import { Naru, NaruConnectionError, NaruError } from '@naru/sdk';
 
 interface Recorded {
   method: string;
@@ -59,8 +59,8 @@ beforeEach(() => {
   replies = [];
 });
 
-const client = (options: Partial<ConstructorParameters<typeof NotifyHub>[0]> = {}) =>
-  new NotifyHub({ apiKey: 'nh_live_test', baseUrl, retryBaseDelayMs: 1, ...options });
+const client = (options: Partial<ConstructorParameters<typeof Naru>[0]> = {}) =>
+  new Naru({ apiKey: 'nr_live_test', baseUrl, retryBaseDelayMs: 1, ...options });
 
 const target = { channelId: 'ch_1' };
 
@@ -73,7 +73,7 @@ describe('messages.create', () => {
     assert.equal(message.id, 'msg_1');
     assert.equal(recorded[0]?.method, 'POST');
     assert.equal(recorded[0]?.url, '/v1/messages');
-    assert.equal(recorded[0]?.headers.authorization, 'Bearer nh_live_test');
+    assert.equal(recorded[0]?.headers.authorization, 'Bearer nr_live_test');
     assert.deepEqual(JSON.parse(recorded[0]?.body ?? ''), { text: '안녕', targets: [target] });
   });
 
@@ -121,7 +121,7 @@ describe('messages.create', () => {
 
     await assert.rejects(
       client({ maxRetries: 2 }).messages.create({ text: 'a', targets: [target] }),
-      (error: unknown) => error instanceof NotifyHubError && error.status === 500,
+      (error: unknown) => error instanceof NaruError && error.status === 500,
     );
     assert.equal(recorded.length, 3);
   });
@@ -142,7 +142,7 @@ describe('messages.create', () => {
     await assert.rejects(
       client().messages.create({ text: 'a', targets: [target] }),
       (error: unknown) => {
-        assert.ok(error instanceof NotifyHubError);
+        assert.ok(error instanceof NaruError);
         assert.equal(error.status, 422);
         assert.equal(error.code, 'VALIDATION_FAILED');
         assert.equal(error.requestId, 'req_9');
@@ -173,7 +173,7 @@ describe('messages.create', () => {
 
     await assert.rejects(
       client().messages.create({ text: 'a', targets: [target] }),
-      (error: unknown) => error instanceof NotifyHubError && error.status === 429,
+      (error: unknown) => error instanceof NaruError && error.status === 429,
     );
     assert.equal(recorded.length, 1);
   });
@@ -183,7 +183,7 @@ describe('messages.create', () => {
 
     await assert.rejects(
       client({ timeoutMs: 30, maxRetries: 1 }).messages.create({ text: 'a', targets: [target] }),
-      (error: unknown) => error instanceof NotifyHubConnectionError && error.timedOut,
+      (error: unknown) => error instanceof NaruConnectionError && error.timedOut,
     );
     assert.equal(recorded.length, 2);
   });
@@ -212,7 +212,7 @@ describe('messages.retry / cancel', () => {
   it('does not retry a 5xx, because repeating the call could do the work twice', async () => {
     replies.push({ status: 500 });
 
-    await assert.rejects(client().messages.retry('msg_1'), NotifyHubError);
+    await assert.rejects(client().messages.retry('msg_1'), NaruError);
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0]?.url, '/v1/messages/msg_1/retry');
   });
@@ -220,10 +220,7 @@ describe('messages.retry / cancel', () => {
   it('does not retry a dropped connection', async () => {
     replies.push({ status: 200, delayMs: 200 });
 
-    await assert.rejects(
-      client({ timeoutMs: 30 }).messages.cancel('msg_1'),
-      NotifyHubConnectionError,
-    );
+    await assert.rejects(client({ timeoutMs: 30 }).messages.cancel('msg_1'), NaruConnectionError);
     assert.equal(recorded.length, 1);
   });
 
@@ -264,7 +261,7 @@ describe('batches', () => {
   it('retries a cancel only on 429', async () => {
     replies = [{ status: 503, body: { error: { code: 'X', message: 'm' } } }];
 
-    await assert.rejects(client().batches.cancel('bat 1'), NotifyHubError);
+    await assert.rejects(client().batches.cancel('bat 1'), NaruError);
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0]?.url, '/v1/batches/bat%201/cancel');
   });
@@ -279,7 +276,7 @@ describe('batches', () => {
 
 describe('constructor', () => {
   it('rejects a missing key and a relative base URL', () => {
-    assert.throws(() => new NotifyHub({ apiKey: '', baseUrl }), TypeError);
-    assert.throws(() => new NotifyHub({ apiKey: 'k', baseUrl: '/v1' }), TypeError);
+    assert.throws(() => new Naru({ apiKey: '', baseUrl }), TypeError);
+    assert.throws(() => new Naru({ apiKey: 'k', baseUrl: '/v1' }), TypeError);
   });
 });

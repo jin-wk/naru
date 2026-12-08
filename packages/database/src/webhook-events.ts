@@ -3,7 +3,7 @@ import {
   OUTBOX_EVENT_TYPES,
   type WebhookEnqueuePayload,
   type WebhookEventType,
-} from '@notifyhub/contracts';
+} from '@naru/contracts';
 import type { Prisma } from './generated/client.js';
 
 export interface WebhookEnqueueTarget {

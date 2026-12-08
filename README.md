@@ -1,4 +1,4 @@
-# NotifyHub
+# Naru
 
 Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B 알림 게이트웨이**입니다.
 개발자는 REST API와 SDK로 메시지를 보내고, 비즈니스 사용자는 웹 대시보드에서 채널·템플릿·발송 내역을 관리합니다.

@@ -5,8 +5,8 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 
-export const WEBHOOK_TIMESTAMP_HEADER = 'x-notifyhub-timestamp';
-export const WEBHOOK_SIGNATURE_HEADER = 'x-notifyhub-signature';
+export const WEBHOOK_TIMESTAMP_HEADER = 'x-naru-timestamp';
+export const WEBHOOK_SIGNATURE_HEADER = 'x-naru-signature';
 
 /** HMAC-SHA256(secret, "timestamp.body") 의 hex */
 export function signWebhook(secret: string, timestamp: number, body: string): string {

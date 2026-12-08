@@ -1,5 +1,5 @@
 {
-  "name": "@notifyhub/database",
+  "name": "@naru/database",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -15,8 +15,8 @@
     "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@notifyhub/contracts": "workspace:*",
-    "@notifyhub/shared": "workspace:*",
+    "@naru/contracts": "workspace:*",
+    "@naru/shared": "workspace:*",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "dotenv": "^18.0.10"

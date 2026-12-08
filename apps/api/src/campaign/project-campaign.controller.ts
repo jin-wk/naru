@@ -1,4 +1,14 @@
 import {
+  type CreateCampaignInput,
+  createCampaignSchema,
+  type ListBatchesQuery,
+  listCampaignRunsQuerySchema,
+  listCampaignsQuerySchema,
+  type UpdateCampaignInput,
+  updateCampaignSchema,
+} from '@naru/contracts';
+import { PrismaService } from '@naru/database';
+import {
   Body,
   Controller,
   Delete,
@@ -11,16 +21,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import {
-  type CreateCampaignInput,
-  createCampaignSchema,
-  type ListBatchesQuery,
-  listCampaignRunsQuerySchema,
-  listCampaignsQuerySchema,
-  type UpdateCampaignInput,
-  updateCampaignSchema,
-} from '@notifyhub/contracts';
-import { PrismaService } from '@notifyhub/database';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';

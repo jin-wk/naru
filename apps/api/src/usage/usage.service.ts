@@ -1,6 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { ERROR_CODES } from '@notifyhub/contracts';
+import { ERROR_CODES } from '@naru/contracts';
 import {
   monthlyLimitOf,
   nextPeriodStart,
@@ -10,12 +8,14 @@ import {
   releaseUsage,
   reserveUsage,
   UsageLimitExceededError,
-} from '@notifyhub/database';
+} from '@naru/database';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppException } from '../common/app-exception.js';
 import type { ApiEnv } from '../config/env.js';
 
 /**
- * 조직의 월 발송 상한. 규칙은 `@notifyhub/database`에 있고(Worker의 캠페인도 같은 것을 쓴다),
+ * 조직의 월 발송 상한. 규칙은 `@naru/database`에 있고(Worker의 캠페인도 같은 것을 쓴다),
  * 여기서는 기본값을 설정에서 읽고 오류를 HTTP 응답으로 바꾼다.
  * 접수하는 Delivery 수로 센다(재시도는 같은 Delivery라 세지 않는다). 예약은 접수한 달에 센다.
  */

@@ -1,6 +1,6 @@
+import { CircuitBreaker } from '@naru/shared';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CircuitBreaker } from '@notifyhub/shared';
 import type { WorkerEnv } from '../config/env.js';
 import { ProviderModule } from '../provider/provider.module.js';
 import { DeliveryProcessor } from './delivery.processor.js';

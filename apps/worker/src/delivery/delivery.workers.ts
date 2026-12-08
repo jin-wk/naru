@@ -1,3 +1,4 @@
+import { type ChannelType, DELIVERY_QUEUE_BY_CHANNEL, type SendDeliveryJob } from '@naru/contracts';
 import {
   Injectable,
   Logger,
@@ -5,11 +6,6 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  type ChannelType,
-  DELIVERY_QUEUE_BY_CHANNEL,
-  type SendDeliveryJob,
-} from '@notifyhub/contracts';
 import { Worker } from 'bullmq';
 import type { WorkerEnv } from '../config/env.js';
 import { QueueService } from '../queue/queue.service.js';

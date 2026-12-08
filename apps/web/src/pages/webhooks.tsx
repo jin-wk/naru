@@ -1,4 +1,4 @@
-import type { WebhookEventType } from '@notifyhub/contracts';
+import type { WebhookEventType } from '@naru/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';

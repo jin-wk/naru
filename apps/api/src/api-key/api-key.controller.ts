@@ -1,6 +1,6 @@
+import { type CreateApiKeyInput, createApiKeySchema } from '@naru/contracts';
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { type CreateApiKeyInput, createApiKeySchema } from '@notifyhub/contracts';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';

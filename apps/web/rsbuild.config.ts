@@ -10,6 +10,6 @@ export default defineConfig({
     entry: { index: './src/main.tsx' },
     define: publicVars,
   },
-  html: { template: './index.html', title: 'NotifyHub' },
+  html: { template: './index.html', title: 'Naru' },
   server: { port: 5173 },
 });

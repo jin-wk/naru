@@ -7,7 +7,7 @@ import {
   type Schedule,
   scheduleProblem,
   zonedTimeToUtc,
-} from '@notifyhub/shared';
+} from '@naru/shared';
 
 const daily = (time: string, timezone: string): Schedule => ({
   frequency: 'DAILY',

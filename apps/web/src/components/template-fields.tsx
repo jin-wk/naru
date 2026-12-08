@@ -1,4 +1,4 @@
-import { renderTemplate } from '@notifyhub/shared/template';
+import { renderTemplate } from '@naru/shared/template';
 import { useState } from 'react';
 import { TextField } from './ui';
 

@@ -5,8 +5,8 @@ import {
   type ErrorCode,
   MESSAGE_LIMITS,
   OUTBOX_EVENT_TYPES,
-} from '@notifyhub/contracts';
-import { renderTemplate } from '@notifyhub/shared';
+} from '@naru/contracts';
+import { renderTemplate } from '@naru/shared';
 import type { Batch, Prisma } from './generated/client.js';
 
 /** 검증 오류를 한 번에 담는 최대 개수. 1000명이 모두 틀려도 결과가 커지지 않게 한다. */

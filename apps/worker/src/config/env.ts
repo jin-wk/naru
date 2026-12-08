@@ -14,7 +14,7 @@ export const workerEnvSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   // 암호화 모듈(packages/shared)이 사용 시점에 읽는 값이지만, 형식은 여기서 부팅 시 확인한다.
   ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'must be a 32-byte hex string'),
-  VALKEY_URL: emptyAsUndefined(z.url({ protocol: /^rediss?$/ }).default('redis://localhost:6379')),
+  VALKEY_URL: emptyAsUndefined(z.url({ protocol: /^rediss?$/ }).default('redis://localhost:6380')),
   WORKER_HEALTH_PORT: positiveInt(3001),
   SEND_TIMEOUT_MS: positiveInt(10_000),
   DELIVERY_CONCURRENCY: positiveInt(5),

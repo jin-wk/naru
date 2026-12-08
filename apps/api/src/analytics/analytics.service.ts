@@ -1,11 +1,6 @@
+import { type DeliveryCounts, USAGE_RANGES, type Usage, type UsageQuery } from '@naru/contracts';
+import { type DeliveryStatus, Prisma, PrismaService } from '@naru/database';
 import { Injectable } from '@nestjs/common';
-import {
-  type DeliveryCounts,
-  USAGE_RANGES,
-  type Usage,
-  type UsageQuery,
-} from '@notifyhub/contracts';
-import { type DeliveryStatus, Prisma, PrismaService } from '@notifyhub/database';
 import { assertProjectInOrganization } from '../common/project.js';
 
 /** SCHEDULED는 DB 상태가 아니라, 예약 시각을 기다리는 PENDING을 집계에서 나눈 것이다. */

@@ -1,9 +1,9 @@
-# NotifyHub 아키텍처
+# Naru 아키텍처
 
 ## 1. 디렉터리 구조
 
 ```text
-notifyhub/
+naru/
 ├─ apps/
 │  ├─ api/                    # NestJS HTTP API (인증, 권한, 저장, Outbox 기록)
 │  │  └─ src/
@@ -72,7 +72,7 @@ API는 Valkey에 **약하게** 의존한다. 요청 한도를 세는 데만 쓰�
 ## 4. 멀티테넌시 / 보안
 
 - 모든 쿼리는 `organizationId` 조건 필수. 서비스 계층에서 `TenantContext`로 강제하고, 누락 방지를 위해 Prisma Client extension으로 organizationId 자동 주입을 검토한다 (구현 단계에서 결정).
-- API Key: `nh_live_<prefix>_<secret>` 형식, DB에는 `prefix`(조회용)와 `SHA-256(secret)` 해시만 저장. 비교는 timing-safe.
+- API Key: `nr_live_<prefix>_<secret>` 형식, DB에는 `prefix`(조회용)와 `SHA-256(secret)` 해시만 저장. 비교는 timing-safe.
 - Provider 자격 증명: AES-256-GCM 앱 레벨 암호화(`packages/shared`), 키는 환경 변수/Secret, `keyVersion` 컬럼으로 회전 지원.
 - 로그에 자격 증명/메시지 본문 전체를 남기지 않는다.
 

@@ -1,21 +1,21 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { ChannelType, SendDeliveryJob } from '@notifyhub/contracts';
+import type { ChannelType, SendDeliveryJob } from '@naru/contracts';
 import {
   type AttemptStatus,
   type Prisma,
   PrismaService,
   publishDeliveryWebhooks,
   refreshMessageStatus,
-} from '@notifyhub/database';
-import type { SendMessageResult } from '@notifyhub/provider-sdk';
+} from '@naru/database';
+import type { SendMessageResult } from '@naru/provider-sdk';
 import {
   CircuitBreaker,
   type CircuitOutcome,
   type CircuitPermit,
   computeDeferDelayMs,
   decryptJson,
-} from '@notifyhub/shared';
+} from '@naru/shared';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DelayedError, type Job } from 'bullmq';
 import type { WorkerEnv } from '../config/env.js';
 import { ProviderRegistry } from '../provider/provider.registry.js';

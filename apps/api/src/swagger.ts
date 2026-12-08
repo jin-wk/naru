@@ -17,12 +17,12 @@ export function isSwaggerEnabled(config: ConfigService<ApiEnv, true>): boolean {
 
 export function setupSwagger(app: INestApplication): void {
   const config = new DocumentBuilder()
-    .setTitle('NotifyHub API')
+    .setTitle('Naru API')
     .setDescription(
       [
         'Email, Slack, Discord, Telegram을 하나의 API로 발송하는 Notification Gateway.',
         '',
-        '- 대시보드 API는 Clerk JWT, 메시지 API는 API Key(`nh_live_...`)를 사용합니다.',
+        '- 대시보드 API는 Clerk JWT, 메시지 API는 API Key(`nr_live_...`)를 사용합니다.',
         '- 에러 응답 형식: `{ "error": { "code", "message", "details", "requestId" } }`',
       ].join('\n'),
     )
@@ -32,7 +32,7 @@ export function setupSwagger(app: INestApplication): void {
       SECURITY.clerk,
     )
     .addBearerAuth(
-      { type: 'http', scheme: 'bearer', description: 'API Key (nh_live_...)' },
+      { type: 'http', scheme: 'bearer', description: 'API Key (nr_live_...)' },
       SECURITY.apiKey,
     )
     .build();

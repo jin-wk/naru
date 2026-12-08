@@ -1,6 +1,6 @@
+import { ERROR_CODES } from '@naru/contracts';
+import { Prisma, type PrismaService } from '@naru/database';
 import { HttpStatus } from '@nestjs/common';
-import { ERROR_CODES } from '@notifyhub/contracts';
-import { Prisma, type PrismaService } from '@notifyhub/database';
 import { AppException } from '../common/app-exception.js';
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60_000;

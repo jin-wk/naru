@@ -1,4 +1,4 @@
-import type { DeliveryCounts, Usage } from '@notifyhub/contracts';
+import type { DeliveryCounts, Usage } from '@naru/contracts';
 import { useState } from 'react';
 
 // 아래에서 위로 쌓는 순서. 색은 계열이 아니라 상태에 고정한다.

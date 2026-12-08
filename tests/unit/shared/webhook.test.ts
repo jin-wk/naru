@@ -8,7 +8,7 @@ import {
   isPublicAddress,
   postWebhook,
   signWebhook,
-} from '@notifyhub/shared';
+} from '@naru/shared';
 
 describe('signWebhook', () => {
   it('signs "timestamp.body" with HMAC-SHA256', () => {

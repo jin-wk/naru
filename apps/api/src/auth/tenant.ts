@@ -1,4 +1,4 @@
-import type { PrismaService } from '@notifyhub/database';
+import type { PrismaService } from '@naru/database';
 import type { TenantContext } from './auth.types.js';
 
 /**

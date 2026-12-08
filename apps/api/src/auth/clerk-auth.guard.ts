@@ -1,8 +1,8 @@
 import { verifyToken } from '@clerk/backend';
+import { ERROR_CODES } from '@naru/contracts';
+import { PrismaService } from '@naru/database';
 import { type CanActivate, type ExecutionContext, HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ERROR_CODES } from '@notifyhub/contracts';
-import { PrismaService } from '@notifyhub/database';
 import { AppException } from '../common/app-exception.js';
 import type { ApiEnv } from '../config/env.js';
 import type { AuthedRequest } from './auth.types.js';

@@ -1,4 +1,4 @@
-import type { MonthlyQuota, Usage, UsageRange } from '@notifyhub/contracts';
+import type { MonthlyQuota, Usage, UsageRange } from '@naru/contracts';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useApi } from './api';
 import type {

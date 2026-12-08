@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { createEnqueueEvents, type Prisma, PrismaService } from '@naru/database';
+import { renderTemplate } from '@naru/shared';
 import { Injectable, Logger } from '@nestjs/common';
-import { createEnqueueEvents, type Prisma, PrismaService } from '@notifyhub/database';
-import { renderTemplate } from '@notifyhub/shared';
 
 /** 한 트랜잭션에서 만들 Message 수. 너무 크면 잠금이 길어지고, 작으면 왕복이 늘어난다. */
 export const EXPAND_CHUNK_SIZE = 100;

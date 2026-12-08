@@ -1,4 +1,4 @@
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType } from '@naru/contracts';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Attempt, DeliveryStatus } from '../lib/types';
 import { Brand } from './brand';
@@ -7,7 +7,7 @@ import { CHANNEL_NAMES, ChannelIcon } from './icons';
 import { StatusBadge, statusStyle } from './status';
 
 const REQUEST = `POST /v1/messages
-Authorization: Bearer nh_live_...
+Authorization: Bearer nr_live_...
 
 {
   "text": "주문 1024가 접수됐습니다",
@@ -87,7 +87,7 @@ export function Landing({ headerAction, action }: { headerAction?: ReactNode; ac
         </section>
       </main>
 
-      <footer className="border-t border-line py-6 text-sm text-muted">NotifyHub</footer>
+      <footer className="border-t border-line py-6 text-sm text-muted">Naru</footer>
     </div>
   );
 }

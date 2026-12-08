@@ -3,9 +3,9 @@
 // 나머지(ApiKeyGuard, 검증 파이프, 예외 필터, 서비스, DB)는 실제 코드를 그대로 사용한다.
 // 사용(tests/ 에서, api 빌드 후): node e2e/api-server.mjs   (PORT 환경 변수로 포트 지정, 기본 3020)
 
+import { PrismaService } from '@naru/database';
 import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '@notifyhub/database';
 import { AppModule } from '../../apps/api/dist/app.module.js';
 import { ClerkAuthGuard } from '../../apps/api/dist/auth/clerk-auth.guard.js';
 import { resolveTenant } from '../../apps/api/dist/auth/tenant.js';

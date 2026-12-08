@@ -3,10 +3,10 @@ export {
   type CreateMessageOptions,
   type CreateMessageParams,
   type ListMessagesParams,
-  NotifyHub,
-  type NotifyHubOptions,
+  Naru,
+  type NaruOptions,
 } from './client.js';
-export { NotifyHubConnectionError, NotifyHubError } from './errors.js';
+export { NaruConnectionError, NaruError } from './errors.js';
 export type {
   Attempt,
   Batch,

@@ -1,5 +1,5 @@
+import { ERROR_CODES, type ErrorCode } from '@naru/contracts';
 import { HttpException, HttpStatus } from '@nestjs/common';
-import { ERROR_CODES, type ErrorCode } from '@notifyhub/contracts';
 
 export class AppException extends HttpException {
   constructor(

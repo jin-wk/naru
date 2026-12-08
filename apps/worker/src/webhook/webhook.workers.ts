@@ -1,3 +1,4 @@
+import { type DeliverWebhookJob, QUEUE_NAMES } from '@naru/contracts';
 import {
   Injectable,
   Logger,
@@ -5,7 +6,6 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { type DeliverWebhookJob, QUEUE_NAMES } from '@notifyhub/contracts';
 import { Worker } from 'bullmq';
 import type { WorkerEnv } from '../config/env.js';
 import { QueueService } from '../queue/queue.service.js';

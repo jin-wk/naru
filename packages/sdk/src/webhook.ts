@@ -1,8 +1,8 @@
 // Webhook 수신 서버에서 쓰는 서명 검증. node:crypto를 쓰므로 Node.js 환경 전용이다.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export const WEBHOOK_TIMESTAMP_HEADER = 'x-notifyhub-timestamp';
-export const WEBHOOK_SIGNATURE_HEADER = 'x-notifyhub-signature';
+export const WEBHOOK_TIMESTAMP_HEADER = 'x-naru-timestamp';
+export const WEBHOOK_SIGNATURE_HEADER = 'x-naru-signature';
 
 /** 이 시간(초)보다 오래됐거나 앞선 요청은 받지 않는다. */
 export const DEFAULT_TOLERANCE_SECONDS = 300;

@@ -1,12 +1,12 @@
+import { PrismaService } from '@naru/database';
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
-import { PrismaService } from '@notifyhub/database';
 import { parseApiKey, verifySecret } from '../api-key/api-key.util.js';
 import { AppException } from '../common/app-exception.js';
 import type { AuthedRequest } from './auth.types.js';
 
 const LAST_USED_UPDATE_INTERVAL_MS = 60_000;
 
-/** SDK/REST 호출용 인증: Authorization: Bearer nh_live_... */
+/** SDK/REST 호출용 인증: Authorization: Bearer nr_live_... */
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
   constructor(private readonly prisma: PrismaService) {}

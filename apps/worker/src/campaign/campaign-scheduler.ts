@@ -1,11 +1,4 @@
 import {
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import {
   type BatchSource,
   type Campaign,
   type CampaignRunStatus,
@@ -16,8 +9,15 @@ import {
   publishCampaignFailureWebhooks,
   reserveUsage,
   UsageLimitExceededError,
-} from '@notifyhub/database';
-import { nextOccurrence, occurrencesBetween, type Schedule } from '@notifyhub/shared';
+} from '@naru/database';
+import { nextOccurrence, occurrencesBetween, type Schedule } from '@naru/shared';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { WorkerEnv } from '../config/env.js';
 
 const DUE_PER_PAGE = 20;

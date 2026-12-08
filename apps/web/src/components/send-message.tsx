@@ -1,4 +1,4 @@
-import { type CreateMessageInput, MAX_SCHEDULE_DAYS } from '@notifyhub/contracts';
+import { type CreateMessageInput, MAX_SCHEDULE_DAYS } from '@naru/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';

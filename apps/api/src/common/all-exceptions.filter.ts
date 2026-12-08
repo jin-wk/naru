@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { type ApiErrorBody, ERROR_CODES, type ErrorCode } from '@naru/contracts';
 import {
   type ArgumentsHost,
   Catch,
@@ -9,7 +10,6 @@ import {
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeRequest } from '@nestjs/platform-node';
-import { type ApiErrorBody, ERROR_CODES, type ErrorCode } from '@notifyhub/contracts';
 import { AppException } from './app-exception.js';
 
 const CODE_BY_STATUS: Record<number, ErrorCode> = {

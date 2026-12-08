@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType } from '@naru/contracts';
 import {
   DiscordProvider,
   EmailProvider,
   type MessageProvider,
   SlackProvider,
   TelegramProvider,
-} from '@notifyhub/provider-sdk';
+} from '@naru/provider-sdk';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { WorkerEnv } from '../config/env.js';
 
 /** Provider 추가는 어댑터 구현과 이 맵 등록만으로 끝난다. 발송 로직은 수정하지 않는다. */

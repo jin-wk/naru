@@ -8,7 +8,7 @@ import {
   type SendMessageInput,
   SlackProvider,
   TelegramProvider,
-} from '@notifyhub/provider-sdk';
+} from '@naru/provider-sdk';
 
 interface Recorded {
   url: string;

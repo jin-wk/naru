@@ -1,6 +1,6 @@
+import { PrismaService } from '@naru/database';
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '@notifyhub/database';
 import type { ApiEnv } from '../config/env.js';
 
 @Global()

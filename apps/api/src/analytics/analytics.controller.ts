@@ -1,6 +1,6 @@
+import { type UsageQuery, usageQuerySchema } from '@naru/contracts';
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { type UsageQuery, usageQuerySchema } from '@notifyhub/contracts';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';

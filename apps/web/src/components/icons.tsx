@@ -1,4 +1,4 @@
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType } from '@naru/contracts';
 import type { ReactNode } from 'react';
 
 function Icon({ children, className = 'size-4' }: { children: ReactNode; className?: string }) {

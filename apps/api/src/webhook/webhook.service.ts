@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type {
   CreateWebhookInput,
   ListWebhookEventsQuery,
   UpdateWebhookInput,
-} from '@notifyhub/contracts';
-import { createWebhookEnqueueEvent, type Prisma, PrismaService } from '@notifyhub/database';
+} from '@naru/contracts';
+import { createWebhookEnqueueEvent, type Prisma, PrismaService } from '@naru/database';
 import {
   assertWebhookTarget,
   CURRENT_KEY_VERSION,
   encryptJson,
   WebhookTargetError,
-} from '@notifyhub/shared';
+} from '@naru/shared';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppException } from '../common/app-exception.js';
 import { assertProjectInOrganization } from '../common/project.js';
 import type { ApiEnv } from '../config/env.js';

@@ -1,5 +1,5 @@
 import { useAuth } from '@clerk/clerk-react';
-import type { ApiErrorBody } from '@notifyhub/contracts';
+import type { ApiErrorBody } from '@naru/contracts';
 import { useCallback } from 'react';
 
 export const API_URL =

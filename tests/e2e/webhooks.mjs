@@ -67,12 +67,12 @@ export async function webhookScenarios(h) {
   const requests = (endpoint) => h.sinkRequests(endpoint.path);
 
   const verify = (endpoint, request) => {
-    const timestamp = request.headers['x-notifyhub-timestamp'];
+    const timestamp = request.headers['x-naru-timestamp'];
     const expected = createHmac('sha256', endpoint.secret)
       .update(`${timestamp}.${request.body}`)
       .digest('hex');
 
-    assert.equal(request.headers['x-notifyhub-signature'], expected);
+    assert.equal(request.headers['x-naru-signature'], expected);
     assert.ok(Math.abs(Date.now() / 1000 - Number(timestamp)) < 300);
   };
 
@@ -205,10 +205,7 @@ export async function webhookScenarios(h) {
     assert.equal((await eventIs(endpoint, 'DELIVERED')).attemptCount, 2);
     const [first, second] = await requests(endpoint);
     verify(endpoint, second);
-    assert.notEqual(
-      first.headers['x-notifyhub-timestamp'],
-      second.headers['x-notifyhub-timestamp'],
-    );
+    assert.notEqual(first.headers['x-naru-timestamp'], second.headers['x-naru-timestamp']);
     h.check('webhook worker SIGKILL', 'recovered and re-signed, DELIVERED on attempt 2');
   }
 

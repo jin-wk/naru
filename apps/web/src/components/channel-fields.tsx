@@ -1,4 +1,4 @@
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType } from '@naru/contracts';
 import { useState } from 'react';
 import type { Channel } from '../lib/types';
 import { Select } from './select';

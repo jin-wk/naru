@@ -13,7 +13,7 @@ export const apiEnvSchema = z.object({
   // 없어도 부팅한다. 보호된 엔드포인트가 503 AUTH_NOT_CONFIGURED를 반환한다.
   CLERK_SECRET_KEY: emptyAsUndefined(z.string().optional()),
   // 요청 한도를 세는 데만 쓴다. 없거나 끊겨도 API는 한도 없이 계속 동작한다(fail-open).
-  VALKEY_URL: emptyAsUndefined(z.url({ protocol: /^rediss?$/ }).default('redis://localhost:6379')),
+  VALKEY_URL: emptyAsUndefined(z.url({ protocol: /^rediss?$/ }).default('redis://localhost:6380')),
   // API Key마다 초당 허용하는 요청 수. 쓰기(POST 등)와 읽기(GET)를 따로 센다. 기본값은 추정치다.
   API_RATE_LIMIT_WRITE_PER_SEC: emptyAsUndefined(z.coerce.number().positive().default(20)),
   API_RATE_LIMIT_READ_PER_SEC: emptyAsUndefined(z.coerce.number().positive().default(100)),

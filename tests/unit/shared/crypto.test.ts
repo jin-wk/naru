@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decryptJson, encryptJson } from '@notifyhub/shared';
+import { decryptJson, encryptJson } from '@naru/shared';
 
 process.env.ENCRYPTION_KEY = 'a'.repeat(64);
 

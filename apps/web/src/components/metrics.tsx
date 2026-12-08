@@ -1,4 +1,4 @@
-import type { Usage } from '@notifyhub/contracts';
+import type { Usage } from '@naru/contracts';
 import { successRate } from '../lib/format';
 
 /** 지표는 카드 여러 장이 아니라 한 면을 나눠 보여준다. */

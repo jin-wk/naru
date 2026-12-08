@@ -1,18 +1,18 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   type CreateBatchInput,
   type ErrorCode,
   type ListBatchesQuery,
   OUTBOX_EVENT_TYPES,
-} from '@notifyhub/contracts';
+} from '@naru/contracts';
 import {
   type BatchProblem,
   insertBatch,
   Prisma,
   PrismaService,
   prepareBatch,
-} from '@notifyhub/database';
-import { hashRequest } from '@notifyhub/shared';
+} from '@naru/database';
+import { hashRequest } from '@naru/shared';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception.js';
 import { claimKey, findReplay, isUniqueViolation } from '../message/idempotency.js';
 import { type MessageScope, parseSchedule, unprocessable } from '../message/message.service.js';

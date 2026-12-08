@@ -40,17 +40,17 @@ jobs:
         image: postgres:17
         ports: ["5433:5432"]
         env:
-          POSTGRES_USER: notifyhub
-          POSTGRES_PASSWORD: notifyhub
-          POSTGRES_DB: notifyhub_e2e
+          POSTGRES_USER: naru
+          POSTGRES_PASSWORD: naru
+          POSTGRES_DB: naru_e2e
         options: >-
-          --health-cmd "pg_isready -U notifyhub -d notifyhub_e2e"
+          --health-cmd "pg_isready -U naru -d naru_e2e"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
       valkey:
         image: valkey/valkey:8
-        ports: ["6379:6379"]
+        ports: ["6380:6379"]
         options: >-
           --health-cmd "valkey-cli ping"
           --health-interval 5s
@@ -69,14 +69,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Apply migrations
-        run: pnpm --filter @notifyhub/database exec prisma migrate deploy
+        run: pnpm --filter @naru/database exec prisma migrate deploy
         env:
-          DATABASE_URL: postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e
-          DIRECT_URL: postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e
-      - run: pnpm --filter @notifyhub/tests e2e
+          DATABASE_URL: postgresql://naru:naru@localhost:5433/naru_e2e
+          DIRECT_URL: postgresql://naru:naru@localhost:5433/naru_e2e
+      - run: pnpm --filter @naru/tests e2e
       - name: Upload process logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-logs
-          path: /tmp/notifyhub-e2e-*/
+          path: /tmp/naru-e2e-*/

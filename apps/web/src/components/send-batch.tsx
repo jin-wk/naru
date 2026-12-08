@@ -1,9 +1,5 @@
-import {
-  type CreateBatchInput,
-  MAX_BATCH_RECIPIENTS,
-  MAX_SCHEDULE_DAYS,
-} from '@notifyhub/contracts';
-import { parseRecipients } from '@notifyhub/shared/recipients';
+import { type CreateBatchInput, MAX_BATCH_RECIPIENTS, MAX_SCHEDULE_DAYS } from '@naru/contracts';
+import { parseRecipients } from '@naru/shared/recipients';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';

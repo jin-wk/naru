@@ -6,12 +6,12 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
   WebhookSignatureError,
-} from '@notifyhub/sdk/webhook';
+} from '@naru/sdk/webhook';
 import {
   WEBHOOK_SIGNATURE_HEADER as SERVER_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER as SERVER_TIMESTAMP_HEADER,
   signWebhook,
-} from '@notifyhub/shared';
+} from '@naru/shared';
 
 const secret = 'whsec_test';
 const now = new Date('2026-12-07T00:00:00Z');
@@ -86,8 +86,8 @@ describe('verifyWebhookSignature', () => {
 
   it('reads Node-style headers (any case, arrays) and Fetch Headers', () => {
     const upper = {
-      'X-NotifyHub-Timestamp': String(timestamp),
-      'X-NotifyHub-Signature': [signWebhook(secret, timestamp, body)],
+      'X-Naru-Timestamp': String(timestamp),
+      'X-Naru-Signature': [signWebhook(secret, timestamp, body)],
     };
 
     assert.ok(verifyWebhookSignature({ secret, headers: upper, body, now }));

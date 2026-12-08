@@ -1,4 +1,3 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   type CreateMessageInput,
   ERROR_CODES,
@@ -7,15 +6,16 @@ import {
   MAX_SCHEDULE_DAYS,
   MESSAGE_LIMITS,
   OUTBOX_EVENT_TYPES,
-} from '@notifyhub/contracts';
+} from '@naru/contracts';
 import {
   createEnqueueEvent,
   type MessageStatus,
   Prisma,
   PrismaService,
   refreshMessageStatus,
-} from '@notifyhub/database';
-import { hashRequest, renderTemplate } from '@notifyhub/shared';
+} from '@naru/database';
+import { hashRequest, renderTemplate } from '@naru/shared';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import type { ApiKeyContext } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
 import { UsageService } from '../usage/usage.service.js';

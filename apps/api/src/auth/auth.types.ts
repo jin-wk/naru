@@ -1,5 +1,5 @@
+import type { MemberRole } from '@naru/database';
 import type { NodeRequest } from '@nestjs/platform-node';
-import type { MemberRole } from '@notifyhub/database';
 
 /** 대시보드(Clerk) 사용자가 속한 조직 컨텍스트 */
 export interface TenantContext {

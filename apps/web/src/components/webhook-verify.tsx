@@ -4,12 +4,12 @@ import { Button, Surface } from './ui';
 const SNIPPET = `import { createHmac, timingSafeEqual } from 'node:crypto';
 
 // rawBody는 JSON으로 파싱하기 전의 요청 본문 문자열입니다.
-export function verifyNotifyHub(headers, rawBody) {
-  const timestamp = headers['x-notifyhub-timestamp'];
-  const expected = createHmac('sha256', process.env.NOTIFYHUB_WEBHOOK_SECRET)
+export function verifyNaru(headers, rawBody) {
+  const timestamp = headers['x-naru-timestamp'];
+  const expected = createHmac('sha256', process.env.NARU_WEBHOOK_SECRET)
     .update(\`\${timestamp}.\${rawBody}\`)
     .digest('hex');
-  const received = Buffer.from(String(headers['x-notifyhub-signature']));
+  const received = Buffer.from(String(headers['x-naru-signature']));
 
   // 5분이 지난 요청은 받지 않습니다.
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {
@@ -26,8 +26,8 @@ export function WebhookVerify() {
         <div>
           <h2 className="font-semibold">받은 요청 확인하기</h2>
           <p className="text-sm text-muted">
-            서명으로 NotifyHub가 보낸 요청인지 확인합니다. 같은 이벤트가 다시 올 수 있으니 본문의
-            id로 중복을 걸러 주세요.
+            서명으로 Naru가 보낸 요청인지 확인합니다. 같은 이벤트가 다시 올 수 있으니 본문의 id로
+            중복을 걸러 주세요.
           </p>
         </div>
         <Button variant="secondary" onClick={() => void navigator.clipboard.writeText(SNIPPET)}>

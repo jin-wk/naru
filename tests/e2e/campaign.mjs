@@ -2,7 +2,7 @@
 // 일정이 UTC 하루 한 번이라 "방금 지난 예정 시각"을 일정의 시각(HH:MM)을 지금 직전으로 두어 만든다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { nextOccurrence, occurrencesBetween } from '@notifyhub/shared';
+import { nextOccurrence, occurrencesBetween } from '@naru/shared';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

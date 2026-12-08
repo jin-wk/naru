@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { extractVariables, renderTemplate } from '@notifyhub/shared';
+import { extractVariables, renderTemplate } from '@naru/shared';
 
 test('extractVariables returns unique names across subject and body', () => {
   assert.deepEqual(extractVariables('{{ name }}님', '{{name}} {{order_id}} {{ 1+2 }} {{}} {x}'), [

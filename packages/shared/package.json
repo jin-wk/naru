@@ -1,5 +1,5 @@
 {
-  "name": "@notifyhub/shared",
+  "name": "@naru/shared",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -26,6 +26,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@notifyhub/contracts": "workspace:*"
+    "@naru/contracts": "workspace:*"
   }
 }

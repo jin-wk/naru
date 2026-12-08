@@ -1,11 +1,10 @@
-import { Injectable } from '@nestjs/common';
 import {
   type CreateCampaignInput,
   createCampaignSchema,
   type ErrorCode,
   type ListBatchesQuery,
   type UpdateCampaignInput,
-} from '@notifyhub/contracts';
+} from '@naru/contracts';
 import {
   type BatchProblem,
   type Campaign,
@@ -13,8 +12,9 @@ import {
   type Prisma,
   PrismaService,
   prepareBatch,
-} from '@notifyhub/database';
-import { nextOccurrence, type Schedule, scheduleProblem } from '@notifyhub/shared';
+} from '@naru/database';
+import { nextOccurrence, type Schedule, scheduleProblem } from '@naru/shared';
+import { Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception.js';
 import { type MessageScope, unprocessable } from '../message/message.service.js';
 

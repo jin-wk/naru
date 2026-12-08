@@ -1,5 +1,5 @@
 // API 응답 형태. 날짜는 JSON이라 문자열이다.
-import type { ChannelType, WebhookEventType } from '@notifyhub/contracts';
+import type { ChannelType, WebhookEventType } from '@naru/contracts';
 
 export interface WebhookEndpoint {
   id: string;

@@ -1,4 +1,10 @@
 import {
+  type CreateMessageInput,
+  createMessageSchema,
+  type ListMessagesQuery,
+  listMessagesQuerySchema,
+} from '@naru/contracts';
+import {
   Body,
   Controller,
   Get,
@@ -10,12 +16,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import {
-  type CreateMessageInput,
-  createMessageSchema,
-  type ListMessagesQuery,
-  listMessagesQuerySchema,
-} from '@notifyhub/contracts';
 import { ApiKeyGuard } from '../auth/api-key.guard.js';
 import { CurrentApiKey } from '../auth/auth.decorators.js';
 import type { ApiKeyContext } from '../auth/auth.types.js';

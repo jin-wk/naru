@@ -1,6 +1,6 @@
+import type { CreateProjectInput, UpdateProjectInput } from '@naru/contracts';
+import { Prisma, PrismaService } from '@naru/database';
 import { Injectable } from '@nestjs/common';
-import type { CreateProjectInput, UpdateProjectInput } from '@notifyhub/contracts';
-import { Prisma, PrismaService } from '@notifyhub/database';
 import type { TenantContext } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
 import { assertProjectInOrganization } from '../common/project.js';

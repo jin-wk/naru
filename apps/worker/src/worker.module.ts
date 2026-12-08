@@ -1,6 +1,6 @@
+import { ROOT_ENV_FILE } from '@naru/shared';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { ROOT_ENV_FILE } from '@notifyhub/shared';
 import { CampaignModule } from './campaign/campaign.module.js';
 import { workerEnvSchema } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';

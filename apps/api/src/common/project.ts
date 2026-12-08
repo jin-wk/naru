@@ -1,4 +1,4 @@
-import type { PrismaService } from '@notifyhub/database';
+import type { PrismaService } from '@naru/database';
 import { AppException } from './app-exception.js';
 
 export async function assertProjectInOrganization(

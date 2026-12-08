@@ -1,12 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import {
   type BatchExpandPayload,
   buildDeliveryJobId,
   buildWebhookJobId,
@@ -15,8 +8,15 @@ import {
   SEND_JOB_NAME,
   WEBHOOK_JOB_NAME,
   type WebhookEnqueuePayload,
-} from '@notifyhub/contracts';
-import { type OutboxEvent, PrismaService } from '@notifyhub/database';
+} from '@naru/contracts';
+import { type OutboxEvent, PrismaService } from '@naru/database';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BatchExpander } from '../batch/batch-expander.js';
 import type { WorkerEnv } from '../config/env.js';
 import { QueueService } from '../queue/queue.service.js';

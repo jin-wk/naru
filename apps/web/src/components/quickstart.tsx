@@ -17,7 +17,7 @@ function snippet(language: Language, channelId: string, needsRecipient: boolean)
 
   if (language === 'curl') {
     return `curl -X POST ${url} \\
-  -H "Authorization: Bearer $NOTIFYHUB_API_KEY" \\
+  -H "Authorization: Bearer $NARU_API_KEY" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: $(uuidgen)" \\
   -d '${body}'`;
@@ -26,7 +26,7 @@ function snippet(language: Language, channelId: string, needsRecipient: boolean)
   return `const response = await fetch('${url}', {
   method: 'POST',
   headers: {
-    authorization: \`Bearer \${process.env.NOTIFYHUB_API_KEY}\`,
+    authorization: \`Bearer \${process.env.NARU_API_KEY}\`,
     'content-type': 'application/json',
     'idempotency-key': crypto.randomUUID(), // 재시도할 때는 같은 값을 다시 보낸다
   },

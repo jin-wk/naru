@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-# NotifyHub
+# Naru
 
 ## 1. 프로젝트 개요
 
-NotifyHub는 Email, Slack, Discord, Telegram 등 여러 채널을 통합 관리하고 메시지를 발송할 수 있는 B2B Notification Gateway SaaS다.
+Naru는 Email, Slack, Discord, Telegram 등 여러 채널을 통합 관리하고 메시지를 발송할 수 있는 B2B Notification Gateway SaaS다.
 
 개발자는 REST API와 SDK를 통해 메시지를 발송하고, 일반 비즈니스 사용자는 웹 대시보드에서 채널, 템플릿, 발송 내역 등을 관리할 수 있어야 한다.
 

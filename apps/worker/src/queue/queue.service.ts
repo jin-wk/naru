@@ -1,12 +1,12 @@
-import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import {
   type ChannelType,
   DELIVERY_QUEUE_BY_CHANNEL,
   type DeliverWebhookJob,
   QUEUE_NAMES,
   type SendDeliveryJob,
-} from '@notifyhub/contracts';
+} from '@naru/contracts';
+import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import type { WorkerEnv } from '../config/env.js';

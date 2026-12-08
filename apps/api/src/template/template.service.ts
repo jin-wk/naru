@@ -1,11 +1,7 @@
+import { type CreateTemplateInput, MAX_VARIABLES, type UpdateTemplateInput } from '@naru/contracts';
+import { Prisma, PrismaService } from '@naru/database';
+import { extractVariables } from '@naru/shared';
 import { Injectable } from '@nestjs/common';
-import {
-  type CreateTemplateInput,
-  MAX_VARIABLES,
-  type UpdateTemplateInput,
-} from '@notifyhub/contracts';
-import { Prisma, PrismaService } from '@notifyhub/database';
-import { extractVariables } from '@notifyhub/shared';
 import { AppException } from '../common/app-exception.js';
 import { assertProjectInOrganization } from '../common/project.js';
 

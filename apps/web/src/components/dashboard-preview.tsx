@@ -1,4 +1,4 @@
-import type { DeliveryCounts, Usage } from '@notifyhub/contracts';
+import type { DeliveryCounts, Usage } from '@naru/contracts';
 import { Metrics } from './metrics';
 import { Surface } from './ui';
 import { UsageChart } from './usage-chart';

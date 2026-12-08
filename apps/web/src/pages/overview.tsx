@@ -1,4 +1,4 @@
-import type { Usage, UsageRange } from '@notifyhub/contracts';
+import type { Usage, UsageRange } from '@naru/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useState } from 'react';

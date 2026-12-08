@@ -1,4 +1,4 @@
-import { WEBHOOK_EVENT_TYPES, type WebhookEventType } from '@notifyhub/contracts';
+import { WEBHOOK_EVENT_TYPES, type WebhookEventType } from '@naru/contracts';
 import { useState } from 'react';
 import { ApiError } from '../lib/api';
 import { Button, ErrorMessage, TextField } from './ui';
@@ -69,7 +69,7 @@ export function WebhookForm({
         type="url"
         required
         maxLength={2000}
-        placeholder="https://example.com/notifyhub"
+        placeholder="https://example.com/naru"
         defaultValue={initial?.url}
       />
       <fieldset className="space-y-2">

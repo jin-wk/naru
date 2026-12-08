@@ -6,7 +6,7 @@ export function Brand() {
       <span className="grid size-7 place-items-center rounded-md bg-accent text-canvas">
         <ChannelsIcon />
       </span>
-      NotifyHub
+      Naru
     </span>
   );
 }

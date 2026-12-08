@@ -1,6 +1,6 @@
+import { type CreateBatchInput, createBatchSchema } from '@naru/contracts';
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { type CreateBatchInput, createBatchSchema } from '@notifyhub/contracts';
 import { ApiKeyGuard } from '../auth/api-key.guard.js';
 import { CurrentApiKey } from '../auth/auth.decorators.js';
 import type { ApiKeyContext } from '../auth/auth.types.js';

@@ -1,4 +1,4 @@
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType } from '@naru/contracts';
 
 export interface SendMessageInput {
   deliveryId: string;

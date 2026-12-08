@@ -1,4 +1,4 @@
-import type { MonthlyQuota } from '@notifyhub/contracts';
+import type { MonthlyQuota } from '@naru/contracts';
 import { Badge, Surface } from './ui';
 
 const WARN_RATIO = 0.8;

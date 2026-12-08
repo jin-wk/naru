@@ -1,4 +1,13 @@
 import {
+  type CreateWebhookInput,
+  createWebhookSchema,
+  type ListWebhookEventsQuery,
+  listWebhookEventsQuerySchema,
+  listWebhooksQuerySchema,
+  type UpdateWebhookInput,
+  updateWebhookSchema,
+} from '@naru/contracts';
+import {
   Body,
   Controller,
   Delete,
@@ -11,15 +20,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import {
-  type CreateWebhookInput,
-  createWebhookSchema,
-  type ListWebhookEventsQuery,
-  listWebhookEventsQuerySchema,
-  listWebhooksQuerySchema,
-  type UpdateWebhookInput,
-  updateWebhookSchema,
-} from '@notifyhub/contracts';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';

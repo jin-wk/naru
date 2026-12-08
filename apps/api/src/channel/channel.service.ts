@@ -1,13 +1,13 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import {
   type CreateChannelInput,
   createChannelSchema,
   ERROR_CODES,
   type UpdateChannelInput,
-} from '@notifyhub/contracts';
-import { type Channel, Prisma, PrismaService } from '@notifyhub/database';
-import { CURRENT_KEY_VERSION, decryptJson, encryptJson } from '@notifyhub/shared';
+} from '@naru/contracts';
+import { type Channel, Prisma, PrismaService } from '@naru/database';
+import { CURRENT_KEY_VERSION, decryptJson, encryptJson } from '@naru/shared';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppException } from '../common/app-exception.js';
 import { assertProjectInOrganization } from '../common/project.js';
 import type { ApiEnv } from '../config/env.js';

@@ -1,4 +1,4 @@
-import { extractVariables } from '@notifyhub/shared/template';
+import { extractVariables } from '@naru/shared/template';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';

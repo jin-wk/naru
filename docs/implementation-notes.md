@@ -1,4 +1,4 @@
-# NotifyHub 구현 노트
+# Naru 구현 노트
 
 > 프로젝트 소개는 [README](../README.md)에 있습니다. 이 문서는 단계별 구현 내용, 한계, 장애 주입 검증 결과를 자세히 적은 기록입니다.
 
@@ -154,7 +154,7 @@ tests/
 
 | 영역 | 내용 |
 |---|---|
-| 인증 | 대시보드: Clerk JWT, 첫 로그인 시 개인 Organization 자동 생성(동시 요청에도 1개만 생성). SDK: API Key (`nh_live_<prefix>_<secret>`) |
+| 인증 | 대시보드: Clerk JWT, 첫 로그인 시 개인 Organization 자동 생성(동시 요청에도 1개만 생성). SDK: API Key (`nr_live_<prefix>_<secret>`) |
 | API Key | 원문은 발급 시 한 번만 반환, DB에는 prefix와 SHA-256만 저장, `timingSafeEqual` 비교, 폐기·만료 |
 | 채널 | Email/Slack/Discord/Telegram, 자격 증명은 AES-256-GCM 암호화 저장(`keyVersion`) |
 | 발송 | `POST /v1/messages`는 한 트랜잭션에 Message·Delivery·OutboxEvent를 저장하고 202 반환 |
@@ -237,8 +237,8 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 서명 검증(수신 서버):
 
 ```ts
-const timestamp = req.headers['x-notifyhub-timestamp'];
-const signature = req.headers['x-notifyhub-signature'];
+const timestamp = req.headers['x-naru-timestamp'];
+const signature = req.headers['x-naru-signature'];
 const expected = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
 const valid =
   Math.abs(Date.now() / 1000 - Number(timestamp)) < 300 &&
@@ -252,7 +252,7 @@ const valid =
 
 ### 장애 주입 검증
 
-`pnpm e2e`(빌드 포함)로 재현합니다. 전용 DB(`notifyhub_e2e`)와 Valkey DB 1을 쓰며 준비 방법은 `tests/e2e/reliability.mjs` 상단에 있습니다.
+`pnpm e2e`(빌드 포함)로 재현합니다. 전용 DB(`naru_e2e`)와 Valkey DB 1을 쓰며 준비 방법은 `tests/e2e/reliability.mjs` 상단에 있습니다.
 
 | 시나리오 | 결과 |
 |---|---|
@@ -430,20 +430,20 @@ POST /v1/batches
 - Worker에도 `MONTHLY_DELIVERY_LIMIT` 기본값이 필요합니다. API와 같은 값으로 두세요(조직별 상한은 DB 값이라 둘 다 같습니다).
 - 대시보드 화면은 실제 Clerk 로그인 환경에서 눈으로 확인하지 못했습니다(타입 검사와 빌드, API e2e까지만 확인).
 
-## SDK (`@notifyhub/sdk`)
+## SDK (`@naru/sdk`)
 
-`fetch`만 쓰고 의존성이 없는 TypeScript 클라이언트입니다. 아직 `private`이라 npm에 배포하지 않았습니다(배포 시 `@notifyhub/contracts`의 타입을 번들할지 정해야 합니다).
+`fetch`만 쓰고 의존성이 없는 TypeScript 클라이언트입니다. 아직 `private`이라 npm에 배포하지 않았습니다(배포 시 `@naru/contracts`의 타입을 번들할지 정해야 합니다).
 
 ```ts
-import { NotifyHub } from '@notifyhub/sdk';
+import { Naru } from '@naru/sdk';
 
-const notifyhub = new NotifyHub({ apiKey: process.env.NOTIFYHUB_API_KEY!, baseUrl: 'https://api.example.com' });
+const naru = new Naru({ apiKey: process.env.NARU_API_KEY!, baseUrl: 'https://api.example.com' });
 
-const message = await notifyhub.messages.create(
+const message = await naru.messages.create(
   { text: '주문 1024가 접수됐습니다', targets: [{ channelId: '...' }], scheduledAt: new Date('2026-12-08T09:00:00+09:00') },
   { idempotencyKey: 'order-1024' }, // 생략하면 호출마다 새로 만든다
 );
-const detail = await notifyhub.messages.get(message.id);
+const detail = await naru.messages.get(message.id);
 ```
 
 | 항목 | 내용 |
@@ -451,8 +451,8 @@ const detail = await notifyhub.messages.get(message.id);
 | 메서드 | `messages.create / get / list / retry / cancel`, `batches.create / get / cancel` |
 | 재시도 | `create`, `get`, `list`는 네트워크 오류와 500·502·503·504, 429를 다시 보낸다(기본 2회, 지수 백오프+지터). `create`는 재시도에도 **같은 Idempotency-Key**를 써서 한 번만 만들어진다. `retry`와 `cancel`은 두 번 보내면 일이 중복될 수 있어 429만 다시 보낸다 |
 | Retry-After | 초 단위와 HTTP 날짜를 모두 읽고, 30초를 넘게 기다리라고 하면 기다리지 않고 오류로 알린다 |
-| 오류 | API 오류는 `NotifyHubError`(`status`, `code`, `details`, `requestId`), 응답을 못 받으면 `NotifyHubConnectionError`(`timedOut`) |
-| Webhook 검증 | `@notifyhub/sdk/webhook`의 `verifyWebhookSignature`, `parseWebhookEvent`. 본문 원문, 5분 허용 시각, 상수 시간 비교. Node.js 전용이라 클라이언트와 별도 경로로 나눴다 |
+| 오류 | API 오류는 `NaruError`(`status`, `code`, `details`, `requestId`), 응답을 못 받으면 `NaruConnectionError`(`timedOut`) |
+| Webhook 검증 | `@naru/sdk/webhook`의 `verifyWebhookSignature`, `parseWebhookEvent`. 본문 원문, 5분 허용 시각, 상수 시간 비교. Node.js 전용이라 클라이언트와 별도 경로로 나눴다 |
 
 한계: 응답 타입은 `packages/sdk`에 따로 있어 `apps/web/src/lib/types.ts`와 중복입니다. 채널·템플릿·Webhook 등록 API는 SDK에 아직 없고, 메시지만 다룹니다.
 

@@ -1,4 +1,4 @@
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType } from '@naru/contracts';
 import { TextField } from './ui';
 
 const FIXED_DESTINATION: Partial<Record<ChannelType, string>> = {

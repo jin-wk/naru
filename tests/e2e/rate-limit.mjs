@@ -2,7 +2,7 @@
 // 기존 시나리오가 한도에 걸리지 않도록 기본 API는 한도를 크게 올려 두었고, 여기서는 낮은 한도의 API를 따로 띄운다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { NotifyHub, NotifyHubError } from '@notifyhub/sdk';
+import { Naru, NaruError } from '@naru/sdk';
 
 // 쓰기 초당 1건, 버킷 2개: 처음 두 요청은 통과하고 세 번째는 약 1초를 기다려야 한다.
 const LIMITS = {
@@ -121,7 +121,7 @@ export async function rateLimitScenarios(h) {
   h.check('batch rate limit', 'batches have their own bucket: 202 then 429 with Retry-After: 2');
 
   // 5. 인증이 먼저다. 잘못된 키는 한도를 쓰지 않고 401이다.
-  const unauthorized = await raw('nh_live_bad_key', '/v1/messages', {
+  const unauthorized = await raw('nr_live_bad_key', '/v1/messages', {
     body: { text: 'x', targets: [{ channelId }] },
   });
 
@@ -130,7 +130,7 @@ export async function rateLimitScenarios(h) {
   h.check('rate limit order', 'an invalid API key is rejected with 401 before any limit applies');
 
   // 6. SDK는 Retry-After만큼 기다렸다가 다시 보내, 네 건 모두 정확히 한 번씩 만들어진다.
-  const sdk = new NotifyHub({ apiKey: keyC, baseUrl: api.url });
+  const sdk = new Naru({ apiKey: keyC, baseUrl: api.url });
   const startedAt = Date.now();
   const texts = ['sdk-1', 'sdk-2', 'sdk-3', 'sdk-4'];
 
@@ -147,17 +147,16 @@ export async function rateLimitScenarios(h) {
     `4 sends took ${Date.now() - startedAt}ms, created 4 messages, no duplicates`,
   );
 
-  // 7. SDK는 재시도 횟수를 다 쓰면 NotifyHubError(429)를 던진다.
-  const noRetry = new NotifyHub({ apiKey: keyD, baseUrl: api.url, maxRetries: 0 });
+  // 7. SDK는 재시도 횟수를 다 쓰면 NaruError(429)를 던진다.
+  const noRetry = new Naru({ apiKey: keyD, baseUrl: api.url, maxRetries: 0 });
   await noRetry.messages.create({ text: 'd1', targets: [{ channelId }] });
   await noRetry.messages.create({ text: 'd2', targets: [{ channelId }] });
 
   await assert.rejects(
     noRetry.messages.create({ text: 'd3', targets: [{ channelId }] }),
-    (error) =>
-      error instanceof NotifyHubError && error.status === 429 && error.code === 'RATE_LIMITED',
+    (error) => error instanceof NaruError && error.status === 429 && error.code === 'RATE_LIMITED',
   );
-  h.check('sdk rate limit error', 'maxRetries 0 -> NotifyHubError 429 RATE_LIMITED');
+  h.check('sdk rate limit error', 'maxRetries 0 -> NaruError 429 RATE_LIMITED');
 
   // 8. Valkey가 없어도 API는 뜨고, 한도 없이 요청을 받는다(fail-open).
   const degraded = await h.startApi({ ...LIMITS, VALKEY_URL: 'redis://localhost:6399/1' }, '3045');

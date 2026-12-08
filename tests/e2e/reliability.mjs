@@ -2,9 +2,9 @@
 // 개발 중인 데이터와 섞이지 않도록 전용 DB(*_e2e)와 Valkey DB 1을 쓰며, 시작할 때 둘 다 비운다.
 //
 // 준비:
-//   docker compose exec -T postgres createdb -U notifyhub notifyhub_e2e
-//   U=postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e
-//   DATABASE_URL=$U DIRECT_URL=$U pnpm --filter @notifyhub/database exec prisma migrate deploy
+//   docker compose exec -T postgres createdb -U naru naru_e2e
+//   U=postgresql://naru:naru@localhost:5433/naru_e2e
+//   DATABASE_URL=$U DIRECT_URL=$U pnpm --filter @naru/database exec prisma migrate deploy
 // 실행(루트에서, 빌드 포함): pnpm e2e
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -17,8 +17,8 @@ import {
   DELIVERY_QUEUE_BY_CHANNEL,
   QUEUE_NAMES,
   SEND_JOB_NAME,
-} from '@notifyhub/contracts';
-import { createPrismaClient } from '@notifyhub/database';
+} from '@naru/contracts';
+import { createPrismaClient } from '@naru/database';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { analyticsScenarios } from './analytics.mjs';
@@ -34,8 +34,8 @@ import { usageScenarios } from './usage.mjs';
 import { webhookScenarios } from './webhooks.mjs';
 
 const DATABASE_URL =
-  process.env.E2E_DATABASE_URL ?? 'postgresql://notifyhub:notifyhub@localhost:5433/notifyhub_e2e';
-const VALKEY_URL = process.env.E2E_VALKEY_URL ?? 'redis://localhost:6379/1';
+  process.env.E2E_DATABASE_URL ?? 'postgresql://naru:naru@localhost:5433/naru_e2e';
+const VALKEY_URL = process.env.E2E_VALKEY_URL ?? 'redis://localhost:6380/1';
 
 // 이 스크립트는 DB와 Valkey를 비운다. 개발용을 가리키면 실행하지 않는다.
 assert.match(new URL(DATABASE_URL).pathname, /_e2e$/, 'E2E_DATABASE_URL must end with _e2e');
@@ -46,7 +46,7 @@ const STRICT_API = 'http://localhost:3043';
 const API = 'http://localhost:3040';
 const USER = 'e2e-reliability';
 const root = resolve(import.meta.dirname, '../..');
-const logDir = mkdtempSync(join(tmpdir(), 'notifyhub-e2e-'));
+const logDir = mkdtempSync(join(tmpdir(), 'naru-e2e-'));
 const children = new Set();
 
 // 개발용 .env의 Provider 주소 재정의가 섞이지 않게 비운다(빈 값은 .env보다 우선하고 미설정으로 검증된다).

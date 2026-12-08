@@ -1,6 +1,6 @@
-import { type CreateCampaignInput, MAX_BATCH_RECIPIENTS } from '@notifyhub/contracts';
-import { parseRecipients } from '@notifyhub/shared/recipients';
-import { nextOccurrence, type Schedule } from '@notifyhub/shared/schedule';
+import { type CreateCampaignInput, MAX_BATCH_RECIPIENTS } from '@naru/contracts';
+import { parseRecipients } from '@naru/shared/recipients';
+import { nextOccurrence, type Schedule } from '@naru/shared/schedule';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';

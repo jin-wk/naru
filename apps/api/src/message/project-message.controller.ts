@@ -1,4 +1,11 @@
 import {
+  type CreateMessageInput,
+  createMessageSchema,
+  type ListMessagesQuery,
+  listMessagesQuerySchema,
+} from '@naru/contracts';
+import { PrismaService } from '@naru/database';
+import {
   Body,
   Controller,
   Get,
@@ -10,13 +17,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import {
-  type CreateMessageInput,
-  createMessageSchema,
-  type ListMessagesQuery,
-  listMessagesQuerySchema,
-} from '@notifyhub/contracts';
-import { PrismaService } from '@notifyhub/database';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';

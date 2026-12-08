@@ -1,10 +1,6 @@
 // API와 Worker가 함께 쓰는 쓰기 경로. 같은 규칙을 두 곳에서 구현하지 않는다.
-import {
-  type ChannelType,
-  type DeliveryEnqueuePayload,
-  OUTBOX_EVENT_TYPES,
-} from '@notifyhub/contracts';
-import { deriveMessageStatus } from '@notifyhub/shared';
+import { type ChannelType, type DeliveryEnqueuePayload, OUTBOX_EVENT_TYPES } from '@naru/contracts';
+import { deriveMessageStatus } from '@naru/shared';
 import type { Prisma } from './generated/client.js';
 
 export interface EnqueueTarget {

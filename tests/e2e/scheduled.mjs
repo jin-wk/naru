@@ -1,7 +1,7 @@
 // 예약 발송 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { buildDeliveryJobId, SEND_JOB_NAME } from '@notifyhub/contracts';
+import { buildDeliveryJobId, SEND_JOB_NAME } from '@naru/contracts';
 
 const later = (ms) => new Date(Date.now() + ms).toISOString();
 

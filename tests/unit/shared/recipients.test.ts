@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseRecipients, splitCsvLine } from '@notifyhub/shared';
+import { parseRecipients, splitCsvLine } from '@naru/shared';
 
 describe('splitCsvLine', () => {
   it('handles quoted commas and doubled quotes', () => {

@@ -1,12 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { buildWebhookJobId } from '@notifyhub/contracts';
+import { buildWebhookJobId } from '@naru/contracts';
 import {
   createWebhookEnqueueEvent,
   type Prisma,
   PrismaService,
   type WebhookEvent,
-} from '@notifyhub/database';
+} from '@naru/database';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { WorkerEnv } from '../config/env.js';
 import { QueueService } from '../queue/queue.service.js';
 import { webhookRetryPolicy } from './webhook-policy.js';

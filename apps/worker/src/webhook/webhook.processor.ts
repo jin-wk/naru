@@ -1,7 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { DeliverWebhookJob } from '@notifyhub/contracts';
-import { type Prisma, PrismaService } from '@notifyhub/database';
+import type { DeliverWebhookJob } from '@naru/contracts';
+import { type Prisma, PrismaService } from '@naru/database';
 import {
   decryptJson,
   postWebhook,
@@ -9,7 +7,9 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
   type WebhookResponse,
-} from '@notifyhub/shared';
+} from '@naru/shared';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Job } from 'bullmq';
 import type { WorkerEnv } from '../config/env.js';
 import { webhookRetryPolicy } from './webhook-policy.js';

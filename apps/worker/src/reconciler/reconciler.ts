@@ -1,3 +1,10 @@
+import { buildDeliveryJobId, type ChannelType } from '@naru/contracts';
+import {
+  createEnqueueEvent,
+  type Prisma,
+  PrismaService,
+  refreshMessageStatus,
+} from '@naru/database';
 import {
   Injectable,
   Logger,
@@ -5,13 +12,6 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { buildDeliveryJobId, type ChannelType } from '@notifyhub/contracts';
-import {
-  createEnqueueEvent,
-  type Prisma,
-  PrismaService,
-  refreshMessageStatus,
-} from '@notifyhub/database';
 import type { WorkerEnv } from '../config/env.js';
 import { applyFailure } from '../delivery/delivery-schedule.js';
 import { QueueService } from '../queue/queue.service.js';

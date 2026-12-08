@@ -1,7 +1,7 @@
 // 대량 발송 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { OUTBOX_EVENT_TYPES } from '@notifyhub/contracts';
+import { OUTBOX_EVENT_TYPES } from '@naru/contracts';
 import { BatchExpander } from '../../apps/worker/dist/batch/batch-expander.js';
 
 const later = (ms) => new Date(Date.now() + ms).toISOString();

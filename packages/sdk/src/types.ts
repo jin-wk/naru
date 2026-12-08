@@ -1,5 +1,5 @@
 // API 응답 형태. 날짜는 JSON이라 문자열이다.
-import type { ChannelType } from '@notifyhub/contracts';
+import type { ChannelType } from '@naru/contracts';
 
 export type MessageStatus =
   | 'PENDING'
