@@ -223,11 +223,7 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
-  packages/shared:
-    dependencies:
-      '@naru/contracts':
-        specifier: workspace:*
-        version: link:../contracts
+  packages/shared: {}
 
   tests:
     dependencies:
