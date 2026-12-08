@@ -15,9 +15,8 @@ services:
       POSTGRES_DB: naru
     volumes: [pg-data:/var/lib/postgresql/data]
 # 볼륨 이름을 고정한다. 고정하지 않으면 폴더 이름을 따라가서, 폴더를 옮기면 빈 DB가 새로 생긴다.
-# (이름의 notifyhub는 프로젝트의 이전 이름이다. 바꾸면 기존 데이터를 못 찾는다.)
 volumes:
   valkey-data:
-    name: notifyhub_valkey-data
+    name: naru_valkey-data
   pg-data:
-    name: notifyhub_pg-data
+    name: naru_pg-data
