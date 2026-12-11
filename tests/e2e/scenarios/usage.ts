@@ -1,15 +1,9 @@
 // 월 발송 상한 시나리오. 다른 시나리오의 조직과 섞이지 않도록 별도 사용자(= 별도 조직)로 진행한다.
 import assert from 'node:assert/strict';
-import type { Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import { later } from '../support/time.ts';
 
-const LATER = () => new Date(Date.now() + 3_600_000).toISOString();
-
-export async function usageScenarios(
-  h: Pick<
-    Harness,
-    'call' | 'check' | 'prisma' | 'request' | 'sink' | 'startWorker' | 'stop' | 'until'
-  >,
-) {
+export async function usageScenarios(h: Harness) {
   const worker = await h.startWorker();
   const as = { 'x-test-user': 'usage-user' };
   const project = await h.call('/v1/projects', { body: { name: 'usage' }, headers: as });
@@ -88,6 +82,7 @@ export async function usageScenarios(
 
   assert.equal(over.status, 403);
   assert.equal(over.body.error.code, 'USAGE_LIMIT_EXCEEDED');
+
   const { resetsAt, ...counts } = over.body.error.details;
 
   assert.deepEqual(counts, { limit: 5, used: 5, requested: 1 });
@@ -134,15 +129,17 @@ export async function usageScenarios(
 
   // 5. 예약을 취소하면 사용량을 돌려준다(메시지, Batch 모두).
   await setLimit(100);
-  const scheduled = await send({ scheduledAt: LATER() });
+  const scheduled = await send({ scheduledAt: later(3_600_000) });
 
   assert.equal(await used(), 21);
+
   await h.call(`/v1/messages/${scheduled.body.id}/cancel`, { token: key, body: {} });
   assert.equal(await used(), 20);
 
-  const scheduledBatch = await batch(7, { scheduledAt: LATER() });
+  const scheduledBatch = await batch(7, { scheduledAt: later(3_600_000) });
 
   assert.equal(await used(), 27);
+
   await h.call(`/v1/batches/${scheduledBatch.body.id}/cancel`, { token: key, body: {} });
   assert.equal(await used(), 20);
   h.check('usage refund', 'canceling a scheduled message and batch returned 1 and 7');

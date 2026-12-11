@@ -1,8 +1,9 @@
-// Webhook 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// Webhook 시나리오.
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Body, Harness, RequestOptions, SinkRequest } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import type { Body, RequestOptions, SinkRequest } from '../support/types.ts';
 
 const EVENTS = ['delivery.sent', 'delivery.failed'];
 
@@ -12,23 +13,7 @@ interface Endpoint {
   path: string;
 }
 
-export async function webhookScenarios(
-  h: Pick<
-    Harness,
-    | 'call'
-    | 'check'
-    | 'prisma'
-    | 'redis'
-    | 'request'
-    | 'sink'
-    | 'sinkRequests'
-    | 'startStrictApi'
-    | 'startWorker'
-    | 'stop'
-    | 'until'
-    | 'webhookQueue'
-  >,
-) {
+export async function webhookScenarios(h: Harness) {
   let worker = await h.startWorker();
   let sequence = 0;
 
@@ -102,7 +87,7 @@ export async function webhookScenarios(
   const redeliver = (id: string, options: RequestOptions = {}) =>
     h.request(`/v1/webhooks/events/${id}/redeliver`, { method: 'POST', ...options });
 
-  // 성공과 최종 실패 알림, 서명, 구독 필터
+  // 1. 성공과 최종 실패 알림, 서명, 구독 필터
   {
     const s = await setup();
     const all = await s.endpoint('ok');
@@ -126,6 +111,7 @@ export async function webhookScenarios(
 
     const types = received.map((request) => JSON.parse(request.body).type).sort();
     assert.deepEqual(types, ['delivery.failed', 'delivery.sent']);
+
     const [only] = await requests(failedOnly);
     verify(failedOnly, only);
     assert.equal(JSON.parse(only.body).data.errorCode, 'SLACK_HTTP_400');
@@ -157,7 +143,7 @@ export async function webhookScenarios(
     h.check('webhook other organization', '404');
   }
 
-  // 자동 재시도 중에는 알리지 않고, 결과가 정해지면 한 번만 알린다
+  // 2. 자동 재시도 중에는 알리지 않고, 결과가 정해지면 한 번만 알린다
   {
     const s = await setup();
     const endpoint = await s.endpoint('ok');
@@ -171,7 +157,7 @@ export async function webhookScenarios(
     h.check('webhook after retries', 'a single delivery.sent after 3 send attempts');
   }
 
-  // 수신 서버의 일시 장애 -> 재시도, 소진 -> FAILED -> 수동 재전송
+  // 3. 수신 서버의 일시 장애 -> 재시도, 소진 -> FAILED -> 수동 재전송
   {
     const s = await setup();
     const flaky = await s.endpoint('flaky/2');
@@ -182,6 +168,7 @@ export async function webhookScenarios(
 
     const recovered = await eventIs(flaky, 'DELIVERED');
     assert.equal(recovered.attemptCount, 3);
+
     const attempts = await requests(flaky);
     assert.equal(new Set(attempts.map((request) => request.body)).size, 1);
 
@@ -193,6 +180,7 @@ export async function webhookScenarios(
 
     const failed = await eventIs(exhausted, 'FAILED');
     assert.deepEqual([failed.attemptCount, failed.lastStatusCode], [3, 500]);
+
     const both = await Promise.all([redeliver(failed.id), redeliver(failed.id)]);
     assert.deepEqual(both.map((response) => response.status).sort(), [202, 409]);
     assert.equal((await eventIs(exhausted, 'DELIVERED')).attemptCount, 4);
@@ -201,6 +189,7 @@ export async function webhookScenarios(
 
     const dead = await eventIs(broken, 'FAILED');
     assert.equal((await redeliver(dead.id)).status, 202);
+
     await h.until('second round', async () => {
       const [event] = await events(broken);
 
@@ -216,7 +205,7 @@ export async function webhookScenarios(
     h.check('webhook redirect', 'not followed');
   }
 
-  // 전달 중 Worker 강제 종료
+  // 4. 전달 중 Worker 강제 종료
   {
     const s = await setup();
     const endpoint = await s.endpoint('hang/1');
@@ -224,15 +213,17 @@ export async function webhookScenarios(
     await h.until('the webhook to reach the sink', async () => (await requests(endpoint))[0]);
     await h.stop(worker, 'SIGKILL');
     assert.equal((await events(endpoint))[0].status, 'SENDING');
+
     worker = await h.startWorker();
     assert.equal((await eventIs(endpoint, 'DELIVERED')).attemptCount, 2);
+
     const [first, second] = await requests(endpoint);
     verify(endpoint, second);
     assert.notEqual(first.headers['x-naru-timestamp'], second.headers['x-naru-timestamp']);
     h.check('webhook worker SIGKILL', 'recovered and re-signed, DELIVERED on attempt 2');
   }
 
-  // Reconciler가 최종 실패로 만든 Delivery도 알린다
+  // 5. Reconciler가 최종 실패로 만든 Delivery도 알린다
   {
     const s = await setup();
     const endpoint = await s.endpoint('ok');
@@ -251,7 +242,7 @@ export async function webhookScenarios(
     h.check('webhook after WORKER_LOST', 'delivery.failed emitted by the Reconciler path');
   }
 
-  // 큐에 밀린 작업은 그대로 두고, Valkey가 비워지면 다시 등록한다. 삭제한 엔드포인트에는 보내지 않는다
+  // 6. 큐에 밀린 작업은 그대로 두고, Valkey가 비워지면 다시 등록한다. 삭제한 엔드포인트에는 보내지 않는다
   {
     const s = await setup();
     const kept = await s.endpoint('ok');
@@ -265,10 +256,12 @@ export async function webhookScenarios(
     });
     await sleep(5000);
     assert.equal(await h.prisma.outboxEvent.count({ where: { aggregateId: waiting.id } }), 1);
+
     await h.stop(worker);
     await h.redis.flushdb();
     await h.webhookQueue.pause();
     assert.equal((await h.request(`/v1/webhooks/${removed.id}`, { method: 'DELETE' })).status, 204);
+
     worker = await h.startWorker();
     await sleep(5000);
     await h.webhookQueue.resume();
@@ -280,13 +273,14 @@ export async function webhookScenarios(
     assert.deepEqual([dropped.lastError, dropped.attemptCount], ['ENDPOINT_DISABLED', 0]);
     assert.equal((await requests(removed)).length, 0);
     assert.equal((await redeliver(dropped.id)).status, 409);
+
     await s.send(await s.channel('ok'));
     await h.until('second event', async () => (await requests(kept)).length === 2);
     assert.equal((await events(removed)).length, 1);
     h.check('webhook deleted endpoint', 'pending event dropped, no new events, history kept');
   }
 
-  // 주소와 구독 결과를 바꾸면 다음 이벤트부터 적용되고, 서명 secret은 그대로다
+  // 7. 주소와 구독 결과를 바꾸면 다음 이벤트부터 적용되고, 서명 secret은 그대로다
   {
     const s = await setup();
     const endpoint = await s.endpoint('ok', ['delivery.failed']);
@@ -298,6 +292,7 @@ export async function webhookScenarios(
     assert.equal(updated.status, 200);
     assert.deepEqual(updated.body.events, ['delivery.sent']);
     assert.ok(!('secret' in updated.body) && !('secretEnc' in updated.body));
+
     await s.send(await s.channel('ok'));
     await h.until('moved webhook', async () => (await requests(moved)).length === 1);
     verify(moved, (await requests(moved))[0]);
@@ -307,14 +302,16 @@ export async function webhookScenarios(
     assert.equal((await patch({ events: [] })).status, 400);
     assert.equal((await patch({ enabled: false })).status, 400);
     assert.equal((await patch({ url: 'not a url' })).status, 400);
+
     const intruder = { 'x-test-user': 'e2e-intruder' };
     assert.equal((await patch({ events: ['delivery.sent'] }, intruder)).status, 404);
+
     await h.request(`/v1/webhooks/${endpoint.id}`, { method: 'DELETE' });
     assert.equal((await patch({ events: ['delivery.sent'] })).status, 404);
     h.check('webhook update', 'new URL and events applied, same secret, 400/404 guards');
   }
 
-  // SSRF: 허용 설정이 없는 Worker는 내부 주소로 연결하지 않고, API는 등록을 거절한다
+  // 8. SSRF: 허용 설정이 없는 Worker는 내부 주소로 연결하지 않고, API는 등록을 거절한다
   {
     const s = await setup();
     const internal = await s.endpoint('ok', EVENTS, 'https://localhost:4020/webhook/ok/ssrf');
@@ -346,6 +343,7 @@ export async function webhookScenarios(
 
     const registered = await register('https://8.8.8.8/hook');
     assert.equal(registered.status, 201);
+
     const repoint = await h.request(`/v1/webhooks/${registered.body.id}`, {
       base: strict.url,
       method: 'PATCH',
@@ -353,6 +351,7 @@ export async function webhookScenarios(
     });
     assert.equal(repoint.status, 400);
     h.check('webhook SSRF at registration', 'internal and non-https URLs rejected');
+
     await h.stop(strict.child);
   }
 

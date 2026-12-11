@@ -1,9 +1,9 @@
-// API 요청 한도 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// API 요청 한도 시나리오.
 // 기존 시나리오가 한도에 걸리지 않도록 기본 API는 한도를 크게 올려 두었고, 여기서는 낮은 한도의 API를 따로 띄운다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Naru, NaruError } from '@naru/sdk';
-import type { Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
 
 // 쓰기 초당 1건, 버킷 2개: 처음 두 요청은 통과하고 세 번째는 약 1초를 기다려야 한다.
 const LIMITS = {
@@ -13,12 +13,7 @@ const LIMITS = {
   API_RATE_LIMIT_BURST_SECONDS: '2',
 };
 
-export async function rateLimitScenarios(
-  h: Pick<
-    Harness,
-    'call' | 'check' | 'prisma' | 'sink' | 'startApi' | 'startWorker' | 'stop' | 'until'
-  >,
-) {
+export async function apiRateLimitScenarios(h: Harness) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'rate-limit' } });
   const newKey = async (name: string) =>
@@ -123,6 +118,7 @@ export async function rateLimitScenarios(
   assert.deepEqual([batchFirst.status, batchSecond.status], [202, 429]);
   assert.equal(batchSecond.headers.get('x-ratelimit-limit'), '1');
   assert.equal(batchSecond.headers.get('retry-after'), '2');
+
   await h.until(
     'rate-limit batch expanded',
     async () =>

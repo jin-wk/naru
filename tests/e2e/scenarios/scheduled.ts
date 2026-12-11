@@ -1,27 +1,12 @@
-// 예약 발송 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// 예약 발송 시나리오.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { buildDeliveryJobId, SEND_JOB_NAME } from '@naru/contracts';
-import type { Body, Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import { later } from '../support/time.ts';
+import type { Body } from '../support/types.ts';
 
-const later = (ms: number) => new Date(Date.now() + ms).toISOString();
-
-export async function scheduledScenarios(
-  h: Pick<
-    Harness,
-    | 'call'
-    | 'check'
-    | 'prisma'
-    | 'redis'
-    | 'request'
-    | 'sink'
-    | 'sinkRequests'
-    | 'slackQueue'
-    | 'startWorker'
-    | 'stop'
-    | 'until'
-  >,
-) {
+export async function scheduledScenarios(h: Harness) {
   let worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'scheduled' } });
   const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name: 's' } })).key;
@@ -59,9 +44,11 @@ export async function scheduledScenarios(
   const body = { text: 'scheduled', scheduledAt: later(4000), ...target };
   const accepted = await post(body, 'sched-1');
   assert.equal(accepted.status, 202);
+
   const message = accepted.body;
   const scheduledAt = new Date(message.scheduledAt).getTime();
   assert.equal(message.scheduledAt, new Date(body.scheduledAt).toISOString());
+
   const [delivery] = message.deliveries;
   const [event] = await h.prisma.outboxEvent.findMany({ where: { aggregateId: delivery.id } });
   assert.equal(event.availableAt.getTime(), scheduledAt);
@@ -82,6 +69,7 @@ export async function scheduledScenarios(
     return requests.length > 0 && requests;
   });
   assert.ok(new Date(received.at).getTime() >= scheduledAt, 'sent before the scheduled time');
+
   await h.until('completed', async () => (await read(message.id)).status === 'COMPLETED');
   assert.equal((await h.sinkRequests('/slack/ok/sched-main')).length, 1);
 
@@ -106,6 +94,7 @@ export async function scheduledScenarios(
   await sleep(1000);
   assert.equal((await h.sinkRequests('/slack/ok/sched-early')).length, 0);
   assert.equal((await read(early.id)).deliveries[0].status, 'PENDING');
+
   await h.until(
     'early job sent after the time',
     async () => (await read(early.id)).status === 'COMPLETED',
@@ -134,6 +123,7 @@ export async function scheduledScenarios(
     await h.prisma.outboxEvent.count({ where: { aggregateId: pending.deliveries[0].id } }),
     0,
   );
+
   const again = await h.request(`/v1/messages/${pending.id}/cancel`, {
     token: key,
     method: 'POST',
@@ -173,6 +163,7 @@ export async function scheduledScenarios(
   await h.stop(worker);
   const lost = (await post({ text: 'lost', targets: [{ channelId: main }] })).body;
   assert.ok((await listed('in_progress')).includes(lost.id), 'an unscheduled PENDING message');
+
   await h.prisma.outboxEvent.deleteMany({ where: { aggregateId: lost.deliveries[0].id } });
   await h.prisma.delivery.updateMany({
     where: { messageId: { in: waiting } },

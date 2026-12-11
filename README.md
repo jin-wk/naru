@@ -117,7 +117,7 @@ API 문서(Swagger UI)는 `http://localhost:3000/docs`에서 볼 수 있습니�
 |---|---|
 | `pnpm build` / `pnpm typecheck` | 전체 빌드 / 타입 검사 |
 | `pnpm test` | 단위 테스트 |
-| `pnpm e2e` | 빌드 후 장애 주입 E2E (전용 DB 준비 필요, 방법은 `tests/e2e/reliability.ts` 상단) |
+| `pnpm e2e` | 빌드 후 장애 주입 E2E (전용 DB 준비 필요, 방법은 `tests/e2e/run.ts` 상단) |
 | `pnpm check` / `pnpm check:fix` | Biome 린트·포맷 |
 
 ## 저장소 구조

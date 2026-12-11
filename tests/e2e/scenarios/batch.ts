@@ -1,28 +1,13 @@
-// 대량 발송 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// 대량 발송 시나리오.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OUTBOX_EVENT_TYPES } from '@naru/contracts';
-import { BatchExpander } from '../../apps/worker/dist/batch/batch-expander.js';
-import type { Body, Harness } from './harness.ts';
+import { BatchExpander } from '../../../apps/worker/dist/batch/batch-expander.js';
+import type { Harness } from '../support/harness.ts';
+import { later } from '../support/time.ts';
+import type { Body } from '../support/types.ts';
 
-const later = (ms: number) => new Date(Date.now() + ms).toISOString();
-const people = (count: number, prefix: string, extra: (index: number) => object = () => ({})) =>
-  Array.from({ length: count }, (_, index) => ({ to: `${prefix}-${index}`, ...extra(index) }));
-
-export async function batchScenarios(
-  h: Pick<
-    Harness,
-    | 'call'
-    | 'check'
-    | 'prisma'
-    | 'request'
-    | 'sink'
-    | 'sinkRequests'
-    | 'startWorker'
-    | 'stop'
-    | 'until'
-  >,
-) {
+export async function batchScenarios(h: Harness) {
   let worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'batch' } });
   const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name: 'b' } })).key;
@@ -62,6 +47,7 @@ export async function batchScenarios(
 
   assert.equal(first.status, 202);
   assert.equal(first.body.total, 250);
+
   await done(first.body.id);
   const rows = await messagesOf(first.body.id);
 
@@ -85,6 +71,7 @@ export async function batchScenarios(
   });
 
   assert.equal(event.availableAt <= new Date(), true);
+
   await h.prisma.outboxEvent.createMany({
     data: [1, 2].map(() => ({
       organizationId: event.organizationId,
@@ -164,6 +151,7 @@ export async function batchScenarios(
   );
 
   assert.equal(fixed.status, 202);
+
   await done(fixed.body.id);
   assert.deepEqual(
     (await messagesOf(fixed.body.id)).map((row) => row.body),
@@ -188,6 +176,7 @@ export async function batchScenarios(
 
   assert.equal(disabled.body.error.code, 'CHANNEL_NOT_AVAILABLE');
   assert.deepEqual([empty.status, tooMany.status], [400, 400]);
+
   const big = await post({
     channelId: main,
     text: 'big',
@@ -199,6 +188,7 @@ export async function batchScenarios(
     'batch validation',
     'disabled channel 422, empty/1001 recipients 400, 1000 recipients (~150KB) accepted',
   );
+
   await done(big.body.id);
 
   // 6. 예약: 시각까지 펼치지 않고, 취소하면 아무것도 만들지 않는다.
@@ -210,9 +200,11 @@ export async function batchScenarios(
   });
 
   assert.equal(scheduled.body.status, 'SCHEDULED');
+
   await sleep(1500);
   assert.equal((await get(scheduled.body.id)).expanded, 0);
   assert.equal(await h.prisma.message.count({ where: { batchId: scheduled.body.id } }), 0);
+
   await done(scheduled.body.id);
   assert.equal((await messagesOf(scheduled.body.id)).length, 3);
 
@@ -321,6 +313,7 @@ export async function batchScenarios(
   }
 
   assert.ok(caught, 'the worker finished expanding before it could be killed in 5 attempts');
+
   const [stuck] = await h.prisma.outboxEvent.findMany({
     where: { type: OUTBOX_EVENT_TYPES.batchExpand, aggregateId: caught.id },
   });
@@ -343,6 +336,7 @@ export async function batchScenarios(
     resumed.map((row) => row.batchIndex),
     Array.from({ length: total }, (_, index) => index),
   );
+
   await h.until(
     'event published',
     async () =>
@@ -358,6 +352,7 @@ export async function batchScenarios(
     await h.prisma.delivery.count({ where: { message: { batchId: caught.id } } }),
     total,
   );
+
   await h.stop(worker);
   h.check(
     'batch worker SIGKILL',
@@ -370,6 +365,7 @@ export async function batchScenarios(
 
   assert.equal(solo.status, 202);
   assert.equal(solo.body.total, 1);
+
   await done(solo.body.id);
   await h.stop(worker);
   const [soloMessage] = await messagesOf(solo.body.id);
@@ -449,6 +445,7 @@ export async function batchScenarios(
   });
 
   assert.equal(retried.status, 202);
+
   await h.until(
     'retried message sent',
     async () => (await h.sinkRequests('/telegram/botbatch-flaky/sendMessage')).length === 1,
@@ -469,6 +466,7 @@ export async function batchScenarios(
     listed.data.every((item: Body) => new Date(item.createdAt) <= new Date()),
     'newest first',
   );
+
   const nextPage = await h.call(`${dash}?limit=2&cursor=${listed.nextCursor}`);
 
   assert.ok(
@@ -478,6 +476,7 @@ export async function batchScenarios(
   const viaDashboard = await h.call(`${dash}/${first.body.id}`);
 
   assert.equal(viaDashboard.total, 250);
+
   const all = await h.call(`/v1/projects/${project.id}/messages?limit=100&excludeBatch=true`);
   const inBatch = await h.call(
     `/v1/projects/${project.id}/messages?limit=100&batchId=${first.body.id}`,
@@ -488,6 +487,7 @@ export async function batchScenarios(
   );
   assert.equal(inBatch.data.length, 100);
   assert.ok(inBatch.nextCursor);
+
   const foreign = await h.request(`/v1/projects/${project.id}/batches/${first.body.id}`, {
     headers: { 'x-test-user': 'someone-else' },
   });
@@ -510,4 +510,12 @@ export async function batchScenarios(
       })) === 0,
   );
   await h.stop(worker);
+}
+
+/** 받는 사람 count명. extra로 사람마다 다른 값을 더한다. */
+function people(count: number, prefix: string, extra: (index: number) => object = () => ({})) {
+  return Array.from({ length: count }, (_, index) => ({
+    to: `${prefix}-${index}`,
+    ...extra(index),
+  }));
 }

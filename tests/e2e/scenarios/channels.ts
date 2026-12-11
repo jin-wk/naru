@@ -1,21 +1,9 @@
-// 채널 수정·삭제 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// 채널 수정·삭제 시나리오.
 import assert from 'node:assert/strict';
-import type { Body, Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import type { Body } from '../support/types.ts';
 
-export async function channelScenarios(
-  h: Pick<
-    Harness,
-    | 'call'
-    | 'check'
-    | 'request'
-    | 'sink'
-    | 'sinkRequests'
-    | 'slackQueue'
-    | 'startWorker'
-    | 'stop'
-    | 'until'
-  >,
-) {
+export async function channelScenarios(h: Harness) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'channels' } });
   const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name: 'c' } })).key;
@@ -56,6 +44,7 @@ export async function channelScenarios(
   assert.equal((await patch(first.id, { credentials: { apiKey: 'x' } })).status, 400);
   assert.equal((await patch(first.id, { type: 'EMAIL' })).status, 400);
   assert.equal((await patch(first.id, { name: 'other' })).status, 409);
+
   const intruder = { 'x-test-user': 'e2e-intruder' };
   assert.equal((await patch(first.id, { enabled: false }, intruder)).status, 404);
   assert.equal((await remove(first.id, intruder)).status, 404);
@@ -66,6 +55,7 @@ export async function channelScenarios(
   const waiting = await send(first.id);
   await h.until('queued', async () => (await read(waiting.id)).deliveries[0].status === 'QUEUED');
   assert.equal((await patch(first.id, { enabled: false })).status, 200);
+
   await h.slackQueue.resume();
   const failed = await settled(waiting.id);
   assert.deepEqual(
@@ -73,8 +63,10 @@ export async function channelScenarios(
     ['FAILED', 'CHANNEL_DISABLED', 0],
   );
   assert.equal((await h.sinkRequests('/slack/ok/c-new')).length, 1);
+
   const retry = () => h.request(`/v1/messages/${waiting.id}/retry`, { token: key, method: 'POST' });
   assert.equal((await retry()).status, 409);
+
   await patch(first.id, { enabled: true });
   assert.equal((await retry()).status, 202);
   assert.equal((await settled(waiting.id)).status, 'COMPLETED');
@@ -82,17 +74,20 @@ export async function channelScenarios(
 
   assert.equal((await remove(first.id)).status, 204);
   assert.equal((await remove(first.id)).status, 404);
+
   const list = await h.call(`/v1/channels?projectId=${project.id}`);
   assert.deepEqual(
     list.data.map((channel: Body) => channel.name),
     ['other'],
   );
+
   const rejected = await h.request('/v1/messages', {
     token: key,
     body: { text: 'c', targets: [{ channelId: first.id }] },
   });
   assert.equal(rejected.status, 422);
   assert.equal((await read(waiting.id)).status, 'COMPLETED');
+
   await create('main', '/slack/ok/c-again');
   h.check('channel delete', 'hidden, unusable, history kept, name reusable');
 

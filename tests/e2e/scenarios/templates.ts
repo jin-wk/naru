@@ -1,13 +1,9 @@
-// 템플릿 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// 템플릿 시나리오.
 import assert from 'node:assert/strict';
-import type { Body, Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import type { Body } from '../support/types.ts';
 
-export async function templateScenarios(
-  h: Pick<
-    Harness,
-    'call' | 'check' | 'request' | 'sink' | 'sinkRequests' | 'startWorker' | 'stop' | 'until'
-  >,
-) {
+export async function templateScenarios(h: Harness) {
   const worker = await h.startWorker();
   const setup = async (name: string) => {
     const project = await h.call('/v1/projects', { body: { name } });
@@ -33,6 +29,7 @@ export async function templateScenarios(
     body: '주문 {{order}} 접수, {{name}}님',
   });
   assert.deepEqual([template.variables, template.version], [['name', 'order'], 1]);
+
   const foreign = await create(other.project.id, { body: 'x' });
 
   const viaKey = (body: object, key?: string) =>
@@ -51,6 +48,7 @@ export async function templateScenarios(
     missing.body.error.details.map((detail: Body) => detail.path[1]),
     ['name', 'order'],
   );
+
   const sent = await viaKey({ templateId: template.id, variables }, 'tpl-1');
   assert.equal(sent.status, 202);
   assert.equal(sent.body.templateId, template.id);
@@ -69,6 +67,7 @@ export async function templateScenarios(
     body: { body: '변경됨 {{code}}', subject: null },
   });
   assert.deepEqual([updated.variables, updated.version, updated.subject], [['code'], 2, null]);
+
   const stored = await h.call(`/v1/messages/${sent.body.id}`, { token: main.key });
   assert.equal(stored.body, '주문 A-1 접수, Kim {{order}}님');
   assert.equal(
@@ -93,9 +92,11 @@ export async function templateScenarios(
   assert.equal((await viaKey({ templateId: template.id, text: 'x' })).status, 400);
   assert.equal((await viaKey({})).status, 400);
   assert.equal((await viaKey({ text: 'x', variables: {} })).status, 400);
+
   const long = await create(main.project.id, { name: 'long', body: '{{a}}'.repeat(6) });
   const tooLong = await viaKey({ templateId: long.id, variables: { a: 'x'.repeat(2000) } });
   assert.deepEqual([tooLong.status, tooLong.body.error.code], [422, 'TEMPLATE_RENDER_INVALID']);
+
   const blank = await viaKey({ templateId: long.id, variables: { a: ' ' } });
   assert.equal(blank.status, 422);
   h.check('template validation', 'other project, both/neither content, rendered size and blank');
@@ -108,6 +109,7 @@ export async function templateScenarios(
     ).status,
     409,
   );
+
   const many = Array.from({ length: 51 }, (_, i) => `{{v${i}}}`).join(' ');
   const rejected = await h.request('/v1/templates', {
     body: { projectId: main.project.id, name: 'many', body: many },

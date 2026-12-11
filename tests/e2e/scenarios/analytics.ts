@@ -1,13 +1,9 @@
-// 발송 통계와 목록 필터 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// 발송 통계와 목록 필터 시나리오.
 import assert from 'node:assert/strict';
-import type { Body, Harness, RequestOptions } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import type { Body, RequestOptions } from '../support/types.ts';
 
-export async function analyticsScenarios(
-  h: Pick<
-    Harness,
-    'call' | 'check' | 'prisma' | 'request' | 'sink' | 'startWorker' | 'stop' | 'until'
-  >,
-) {
+export async function analyticsScenarios(h: Harness) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'analytics' } });
   const channel = async (name: string, path: string) => {
@@ -71,6 +67,7 @@ export async function analyticsScenarios(
   assert.equal(day.recentFailures.length, 2);
   assert.equal(day.recentFailures[0].errorCode, 'SLACK_HTTP_400');
   assert.equal(typeof day.p95AttemptMs, 'number');
+
   const week = await usage('range=7d&utcOffsetMinutes=540');
   assert.deepEqual([week.messages, week.totals.succeeded, week.series.length], [4, 3, 7]);
   // 한국 시간의 자정에서 구간이 나뉜다
@@ -91,6 +88,7 @@ export async function analyticsScenarios(
   assert.deepEqual(await ids('q=ALPHA'), [first.id]);
   assert.deepEqual(await ids(`q=${second.id}`), [second.id]);
   assert.deepEqual(await ids(`q=${encodeURIComponent('100%')}`), [first.id]);
+
   const page = await h.call(`${base}?limit=1&state=succeeded`);
   // 커서 메시지가 필터에서 빠져도 다음 항목을 건너뛰지 않는다
   await h.prisma.message.update({ where: { id: first.id }, data: { status: 'FAILED' } });
@@ -111,6 +109,7 @@ export async function analyticsScenarios(
   const [latest, ...earlier] = await failing();
   assert.equal(latest, twice.id);
   assert.deepEqual(earlier.sort(), [second.id, third.id].sort());
+
   await h.call(`/v1/channels/${broken}`, { method: 'PATCH', body: { enabled: false } });
   assert.deepEqual(await failing(), [twice.id]);
   h.check('recent failures', 'one row per message, only retryable channels');

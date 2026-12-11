@@ -1,21 +1,9 @@
-// 대시보드(Clerk) 메시지 API 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// 대시보드(Clerk) 메시지 API 시나리오.
 import assert from 'node:assert/strict';
-import type { Body, Harness, RequestOptions } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import type { Body, RequestOptions } from '../support/types.ts';
 
-export async function dashboardMessageScenarios(
-  h: Pick<
-    Harness,
-    | 'call'
-    | 'check'
-    | 'prisma'
-    | 'request'
-    | 'sink'
-    | 'sinkRequests'
-    | 'startWorker'
-    | 'stop'
-    | 'until'
-  >,
-) {
+export async function dashboardMessageScenarios(h: Harness) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'dashboard' } });
   const sibling = await h.call('/v1/projects', { body: { name: 'dashboard-2' } });
@@ -47,11 +35,13 @@ export async function dashboardMessageScenarios(
   const first = await post();
   assert.equal(first.status, 202);
   assert.equal((await post()).body.id, first.body.id);
+
   const partial = await status(first.body.id, 'PARTIALLY_FAILED');
   const failed = partial.deliveries.find((delivery: Body) => delivery.channelId === flaky);
   assert.deepEqual(failed.channel, { name: 'flaky', type: 'SLACK' });
   assert.equal(failed.attempts.length, 1);
   assert.ok(!JSON.stringify(partial).includes(h.sink));
+
   const list = await h.call(base);
   assert.deepEqual(
     list.data.map((message: Body) => message.id),
@@ -60,6 +50,7 @@ export async function dashboardMessageScenarios(
   h.check('dashboard send', 'replayed by key; list and timeline without credentials');
 
   assert.equal((await h.request(`${base}/${first.body.id}/retry`, { method: 'POST' })).status, 202);
+
   await status(first.body.id, 'COMPLETED');
   assert.equal((await h.sinkRequests('/slack/ok/d-ok')).length, 1);
   h.check('dashboard retry', 'only the failed delivery resent');

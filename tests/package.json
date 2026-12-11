@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p e2e",
     "test": "node --test \"dist/**/*.test.js\"",
-    "e2e": "node e2e/reliability.ts"
+    "e2e": "node e2e/run.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

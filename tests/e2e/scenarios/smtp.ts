@@ -1,67 +1,9 @@
 // SMTP 이메일 채널 시나리오. 가짜 SMTP 서버로 API 등록부터 Worker 발송까지 확인한다.
 import assert from 'node:assert/strict';
 import { type AddressInfo, createServer, type Socket } from 'node:net';
-import type { Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
 
-function fakeSmtp() {
-  const mails: string[] = [];
-  const sockets = new Set<Socket>();
-  const server = createServer((socket) => {
-    sockets.add(socket);
-    socket.on('error', () => {});
-    let data: string[] | null = null;
-    let buffer = '';
-    const reply = (line: string) => socket.write(`${line}\r\n`);
-
-    reply('220 fake ready');
-    socket.on('data', (chunk) => {
-      buffer += chunk;
-      const lines = buffer.split('\r\n');
-      buffer = lines.pop() ?? '';
-
-      for (const line of lines) {
-        if (data) {
-          if (line === '.') {
-            mails.push(data.join('\n'));
-            data = null;
-            reply('250 queued');
-          } else {
-            data.push(line);
-          }
-        } else if (line.startsWith('EHLO')) {
-          reply('250-fake');
-          reply('250 AUTH PLAIN');
-        } else if (line.startsWith('AUTH')) {
-          reply('235 ok');
-        } else if (line === 'DATA') {
-          data = [];
-          reply('354 go');
-        } else {
-          reply(line === 'QUIT' ? '221 bye' : '250 ok');
-        }
-      }
-    });
-  });
-
-  return {
-    mails,
-    listen: () =>
-      new Promise<number>((done) =>
-        server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)),
-      ),
-    close: () => {
-      for (const socket of sockets) {
-        socket.destroy();
-      }
-
-      server.close();
-    },
-  };
-}
-
-export async function smtpScenarios(
-  h: Pick<Harness, 'call' | 'check' | 'request' | 'startApi' | 'startWorker' | 'stop' | 'until'>,
-) {
+export async function smtpScenarios(h: Harness) {
   const smtp = fakeSmtp();
   const port = await smtp.listen();
   const worker = await h.startWorker();
@@ -124,4 +66,61 @@ export async function smtpScenarios(
   await h.stop(strict.child);
   await h.stop(worker);
   smtp.close();
+}
+
+/** 받은 메일을 모아 두는 최소한의 SMTP 서버 */
+function fakeSmtp() {
+  const mails: string[] = [];
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    let data: string[] | null = null;
+    let buffer = '';
+    const reply = (line: string) => socket.write(`${line}\r\n`);
+
+    reply('220 fake ready');
+    socket.on('data', (chunk) => {
+      buffer += chunk;
+      const lines = buffer.split('\r\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        if (data) {
+          if (line === '.') {
+            mails.push(data.join('\n'));
+            data = null;
+            reply('250 queued');
+          } else {
+            data.push(line);
+          }
+        } else if (line.startsWith('EHLO')) {
+          reply('250-fake');
+          reply('250 AUTH PLAIN');
+        } else if (line.startsWith('AUTH')) {
+          reply('235 ok');
+        } else if (line === 'DATA') {
+          data = [];
+          reply('354 go');
+        } else {
+          reply(line === 'QUIT' ? '221 bye' : '250 ok');
+        }
+      }
+    });
+  });
+
+  return {
+    mails,
+    listen: () =>
+      new Promise<number>((done) =>
+        server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)),
+      ),
+    close: () => {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+
+      server.close();
+    },
+  };
 }

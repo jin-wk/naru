@@ -1,15 +1,15 @@
 // E2E 검증용 서버: Clerk 가드만 헤더 기반 가짜 가드로 교체한다.
 // (Clerk 토큰은 브라우저 로그인이 필요해서 자동화할 수 없다.)
 // 나머지(ApiKeyGuard, 검증 파이프, 예외 필터, 서비스, DB)는 실제 코드를 그대로 사용한다.
-// 사용(tests/ 에서, api 빌드 후): node e2e/api-server.ts   (PORT 환경 변수로 포트 지정, 기본 3020)
+// 사용(tests/ 에서, api 빌드 후): node e2e/support/api-server.ts   (PORT 환경 변수로 포트 지정, 기본 3020)
 
 import { PrismaService } from '@naru/database';
 import type { ExecutionContext } from '@nestjs/common';
 import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
-import { AppModule } from '../../apps/api/dist/app.module.js';
-import { ClerkAuthGuard } from '../../apps/api/dist/auth/clerk-auth.guard.js';
-import { resolveTenant } from '../../apps/api/dist/auth/tenant.js';
+import { AppModule } from '../../../apps/api/dist/app.module.js';
+import { ClerkAuthGuard } from '../../../apps/api/dist/auth/clerk-auth.guard.js';
+import { resolveTenant } from '../../../apps/api/dist/auth/tenant.js';
 
 let prisma: PrismaService;
 const fakeClerkGuard = {
@@ -18,7 +18,7 @@ const fakeClerkGuard = {
     const userId = request.headers['x-test-user'];
 
     if (!userId) {
-      const { AppException } = await import('../../apps/api/dist/common/app-exception.js');
+      const { AppException } = await import('../../../apps/api/dist/common/app-exception.js');
       throw AppException.unauthorized('Missing x-test-user (e2e fake auth)');
     }
 

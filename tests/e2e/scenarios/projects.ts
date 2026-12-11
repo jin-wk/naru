@@ -1,21 +1,9 @@
-// 프로젝트 이름 변경·삭제 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
+// 프로젝트 이름 변경·삭제 시나리오.
 import assert from 'node:assert/strict';
-import type { Body, Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import type { Body } from '../support/types.ts';
 
-export async function projectScenarios(
-  h: Pick<
-    Harness,
-    | 'call'
-    | 'check'
-    | 'prisma'
-    | 'request'
-    | 'sink'
-    | 'sinkRequests'
-    | 'slackQueue'
-    | 'startWorker'
-    | 'until'
-  >,
-) {
+export async function projectScenarios(h: Harness) {
   await h.startWorker();
   const create = (name: string) => h.call('/v1/projects', { body: { name } });
   const rename = (id: string, name: string, headers?: Record<string, string>) =>
@@ -36,6 +24,7 @@ export async function projectScenarios(
   const intruder = { 'x-test-user': 'e2e-intruder' };
   assert.equal((await rename(project.id, 'x', intruder)).status, 404);
   assert.equal((await remove(project.id, intruder)).status, 404);
+
   const { organizationId } = await h.prisma.project.findUniqueOrThrow({
     where: { id: project.id },
   });
@@ -76,6 +65,7 @@ export async function projectScenarios(
   const delivery = () => h.prisma.delivery.findFirstOrThrow({ where: { messageId: waiting.id } });
   await h.until('queued', async () => (await delivery()).status === 'QUEUED');
   assert.equal((await remove(project.id)).status, 204);
+
   await h.slackQueue.resume();
   await h.until('failed', async () => (await delivery()).status === 'FAILED');
   assert.equal((await h.sinkRequests('/slack/ok/p-removed')).length, 0);
@@ -87,6 +77,7 @@ export async function projectScenarios(
   assert.equal((await h.request(`/v1/messages/${waiting.id}`, { token: key })).status, 401);
   assert.equal((await rename(project.id, 'again')).status, 404);
   assert.equal((await remove(project.id)).status, 404);
+
   const stopped = await h.prisma.campaign.findUniqueOrThrow({ where: { id: campaign.id } });
   assert.deepEqual([stopped.enabled, stopped.nextRunAt], [false, null]);
   assert.equal(await h.prisma.message.count({ where: { projectId: project.id } }), 1);

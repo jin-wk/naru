@@ -3,36 +3,13 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { nextOccurrence, occurrencesBetween, type Schedule } from '@naru/shared';
-import type { Body, Harness } from './harness.ts';
+import type { Harness } from '../support/harness.ts';
+import type { Body } from '../support/types.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const hhmm = (offsetMs: number) => {
-  const date = new Date(Date.now() + offsetMs);
 
-  return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
-};
-const schedule = (time: string): Schedule => ({ frequency: 'DAILY', time, timezone: 'UTC' });
-/** 가장 최근에 지난 예정 시각 */
-const latestOccurrence = (time: string) =>
-  nextOccurrence(schedule(time), new Date(Date.now() - DAY));
-const people = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({ to: `c-${index}` }));
-
-export async function campaignScenarios(
-  h: Pick<
-    Harness,
-    | 'call'
-    | 'check'
-    | 'prisma'
-    | 'request'
-    | 'sink'
-    | 'sinkRequests'
-    | 'startWorker'
-    | 'stop'
-    | 'until'
-  >,
-) {
+export async function campaignScenarios(h: Harness) {
   const worker = await h.startWorker();
   const as = { 'x-test-user': 'campaign-user' };
   const project = await h.call('/v1/projects', { body: { name: 'campaign' }, headers: as });
@@ -130,6 +107,7 @@ export async function campaignScenarios(
     nextOccurrence(schedule(made.body.time), new Date()).toISOString(),
   );
   assert.equal((await h.sinkRequests('/slack/ok/camp-main')).length, 3);
+
   const firstBatch = run.batchId;
 
   // 같은 예정 시각을 다시 due로 만들어도(중복 처리) 새 실행이나 Batch가 생기지 않는다.
@@ -137,6 +115,7 @@ export async function campaignScenarios(
   await sleep(1500);
   assert.equal(await h.prisma.campaignRun.count({ where: { campaignId: id } }), 1);
   assert.equal(await h.prisma.batch.count({ where: { projectId: project.id } }), 1);
+
   await h.stop(second);
   h.check(
     'campaign due',
@@ -231,6 +210,7 @@ export async function campaignScenarios(
   assert.equal(skipped.status, 'SKIPPED');
   assert.equal(skipped.reason, 'USAGE_LIMIT_EXCEEDED');
   assert.equal(skipped.batchId, null);
+
   const detail = skipped.detail as Body;
 
   assert.deepEqual(
@@ -300,6 +280,7 @@ export async function campaignScenarios(
   await sleep(800);
   assert.equal((await alerts()).length, 1);
   assert.equal((await deliveryOnly()).length, 0);
+
   const alert = JSON.parse((await alerts())[0].body);
   assert.equal(alert.type, 'campaign.failed');
   assert.deepEqual(alert.data, {
@@ -379,6 +360,7 @@ export async function campaignScenarios(
 
   assert.equal(soloRun.status, 'CREATED');
   assert.equal(soloBatch.total, 1);
+
   // 이메일 캠페인은 받는 사람이 필수다. 수정으로 받는 사람을 지워 이메일로 바꾸려 해도 거절한다.
   const mailChannel = (
     await h.call('/v1/channels', {
@@ -399,6 +381,7 @@ export async function campaignScenarios(
 
   // 받는 사람이 있던 캠페인도 빈 목록을 보내면 모두 지워 채널로 1건을 보내게 된다. 만들 때는 빈 목록을 받지 않는다.
   assert.equal((await create({ recipients: [] })).status, 400);
+
   const withList = await create({ name: 'with list', enabled: false });
 
   assert.equal(withList.status, 201);
@@ -454,4 +437,24 @@ export async function campaignScenarios(
       })) === 0,
   );
   await h.stop(worker);
+}
+
+/** 지금에서 offsetMs만큼 떨어진 UTC 시각(HH:MM) */
+function hhmm(offsetMs: number) {
+  const date = new Date(Date.now() + offsetMs);
+
+  return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+function schedule(time: string): Schedule {
+  return { frequency: 'DAILY', time, timezone: 'UTC' };
+}
+
+/** 가장 최근에 지난 예정 시각 */
+function latestOccurrence(time: string) {
+  return nextOccurrence(schedule(time), new Date(Date.now() - DAY));
+}
+
+function people(count: number) {
+  return Array.from({ length: count }, (_, index) => ({ to: `c-${index}` }));
 }
