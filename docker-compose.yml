@@ -6,7 +6,6 @@ services:
     command: ["valkey-server", "--appendonly", "yes"]
     volumes: [valkey-data:/data]
   postgres:
-    # 로컬 개발용 대체 DB. 운영/스테이징은 Neon 사용.
     image: postgres:17
     ports: ["5433:5432"]
     environment:

@@ -65,9 +65,8 @@ API는 Valkey에 **약하게** 의존한다. 요청 한도를 세는 데만 쓰�
 | Modular Monolith                   | 초기 속도, 단일 배포 단위, 트랜잭션 용이 | 모듈 경계를 규율로 지켜야 함 (import 규칙 lint)                                            |
 | BullMQ + Valkey                    | 재시도/지연/동시성/Rate Limit 내장       | Valkey 유실 가능 → PG가 진실 원천, Reconciler 필수                                         |
 | Prisma                             | 타입 안전, 마이그레이션                  | `SELECT ... FOR UPDATE SKIP LOCKED`는 `$queryRaw` 필요                                     |
-| Neon                               | 서버리스, 브랜치                         | 커넥션 수 제한 → pooled URL(런타임) / direct URL(마이그레이션) 분리, Worker 커넥션 풀 작게 |
 | Clerk                              | 인증 구현 비용 절감                      | 벤더 종속. Organization은 자체 테이블이 원천이고 Clerk ID는 매핑만 한다                    |
-| Outbox 폴링 (LISTEN/NOTIFY 미사용) | 단순, Neon pooler와 호환                 | 폴링 지연. 필요 시 폴링 주기 단축                                                          |
+| Outbox 폴링 (LISTEN/NOTIFY 미사용) | 단순, 커넥션 풀러와 호환                 | 폴링 지연. 필요 시 폴링 주기 단축                                                          |
 
 ## 4. 멀티테넌시 / 보안
 

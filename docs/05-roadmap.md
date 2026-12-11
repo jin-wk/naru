@@ -6,7 +6,7 @@
 
 - pnpm + Turborepo 모노레포, tsconfig strict, Biome(lint/format). 모듈 import 경계 규칙은 Phase 2에서 Biome 규칙 또는 별도 검사로 보강
 - `apps/api` (NestJS, health 엔드포인트), `apps/worker` (standalone), `apps/web` (Rsbuild + React 19 + TanStack)
-- `packages/database`: Prisma + Neon 연결(pooled/direct URL 분리), 첫 마이그레이션
+- `packages/database`: Prisma + PostgreSQL 연결, 첫 마이그레이션
 - Valkey 연결 + BullMQ 기본 큐(ping 잡)
 - Clerk 연동 (web 로그인 → API 토큰 검증)
 - Kiri(Docker 호환 런타임) + Compose (Valkey, 로컬 PG 옵션), `.env.example`
@@ -49,7 +49,6 @@
 2. Tenant 격리를 Prisma extension으로 강제할지, 서비스 규약으로 둘지
 3. Template 엔진 (Handlebars 등)과 채널별 렌더링 범위
 4. Email `DELIVERED` 상태를 Resend webhook으로 받을지 (Phase 4 이후)
-5. 로컬 개발 DB: Neon branch vs Docker PG
 
 ## 나중에 할 것 (보류)
 
@@ -63,6 +62,5 @@
 - **멤버 초대**, 캠페인 받는 사람을 연락처 목록으로 분리.
 
 ### 운영
-- **Neon DB 마이그레이션 적용**: `batch`, `usage_limit`, `campaign` 세 개가 아직 적용되지 않았다.
 - **실제 Provider 발송 검증**: Email(Resend, SMTP)과 Slack은 실서버 발송을 확인했다. Discord와 Telegram은 아직이다(로컬 sink로만 확인).
 - **Resend API 키 교체**: 과거에 키가 출력에 노출된 적이 있어 교체를 권장했고, 교체 여부는 확인하지 않았다.

@@ -110,7 +110,7 @@ type SendMessageResult =
 | 영역 | 선택 | 이유 / 트레이드오프 |
 |---|---|---|
 | Backend | NestJS 12, TypeScript(strict) | 모듈·DI로 도메인 경계를 강제. API는 Express 없이 `@nestjs/platform-node`의 `NodeAdapter`(`node:http`) 사용 |
-| DB | PostgreSQL(Neon), Prisma 7 | 트랜잭션 Outbox에 적합. Neon은 pooler 연결 수 제한이 있어 런타임(pooled)과 마이그레이션(direct) URL을 분리 |
+| DB | PostgreSQL, Prisma 7 | 트랜잭션 Outbox에 적합. 타입 안전한 쿼리와 마이그레이션 |
 | Queue | BullMQ + Valkey | 지연·재시도·동시성 내장. Valkey는 유실될 수 있으므로 영구 데이터는 PostgreSQL에만 저장 |
 | Auth | Clerk | 인증 구현 비용 절감. 벤더 종속을 줄이려 Organization은 자체 테이블을 원천으로 두고 Clerk ID는 매핑만 |
 | Frontend | React 19, TanStack Router/Query, Rsbuild | 라우팅·서버 상태를 라이브러리에 위임 |

@@ -21,7 +21,7 @@ erDiagram
 
 ## 설계 메모 / 트레이드오프
 
-- `organizationId` 비정규화: 쓰기 시 일관성 책임이 앱에 있으나, 격리 쿼리 단순화와 누락 검출(코드 리뷰/테스트)이 쉽다. DB 수준 강제가 필요하면 Postgres RLS를 후속 검토 (Neon pooler + Prisma와의 세션 변수 전달 이슈가 있어 초기에는 미채택).
+- `organizationId` 비정규화: 쓰기 시 일관성 책임이 앱에 있으나, 격리 쿼리 단순화와 누락 검출(코드 리뷰/테스트)이 쉽다. DB 수준 강제가 필요하면 Postgres RLS를 후속 검토 (커넥션 풀러 + Prisma와의 세션 변수 전달 이슈가 있어 초기에는 미채택).
 - `Channel` 삭제는 soft delete(`deletedAt`): 과거 Delivery 이력의 FK 유지.
 - `Message.body`는 렌더링 스냅샷: 템플릿이 나중에 바뀌어도 발송 이력은 불변.
 - 대량 테이블(`DeliveryAttempt`, `OutboxEvent`, `WebhookEvent`)은 후속에 시간 파티셔닝/보존 기간 정책 필요.

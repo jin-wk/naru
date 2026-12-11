@@ -7,6 +7,20 @@ Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B 알림 게이�
 
 `NestJS` · `TypeScript` · `PostgreSQL(Prisma)` · `BullMQ(Valkey)` · `React 19` · `Clerk` · `pnpm + Turborepo`
 
+## 화면
+
+**개요**: 기간별 발송량, 성공률, 응답 시간, 채널 상태
+
+![개요 대시보드](docs/images/overview.png)
+
+**메시지 목록**: 메시지마다 어느 채널까지 전달됐는지 한눈에 확인
+
+![메시지 목록](docs/images/messages.png)
+
+**메시지 상세**: 하나의 메시지가 여러 채널로 나가고, 발송 시도가 채널별로 기록됩니다
+
+![메시지 상세](docs/images/message-detail.png)
+
 ## 어떤 문제를 풀었나
 
 알림 발송은 단순해 보이지만, 외부 Provider(Resend, Slack 등)는 언제든 실패하고 느려지고 중복될 수 있습니다.
@@ -93,7 +107,7 @@ PENDING → QUEUED → SENDING → SENT → (DELIVERED)
 | 영역 | 선택 | 이유 |
 |---|---|---|
 | Backend | NestJS, TypeScript(strict) | 모듈·DI로 도메인 경계를 강제 |
-| DB | PostgreSQL(Neon), Prisma | 트랜잭션 Outbox에 적합. 런타임(pooled)과 마이그레이션(direct) 연결을 분리 |
+| DB | PostgreSQL, Prisma | 트랜잭션 Outbox에 적합. 타입 안전한 쿼리와 마이그레이션 |
 | Queue | BullMQ + Valkey | 지연·재시도·동시성 내장. Valkey는 유실될 수 있어 영구 데이터는 PostgreSQL에만 저장 |
 | Auth | Clerk | 인증 구현 비용 절감. 벤더 종속을 줄이려 Organization은 자체 테이블이 원천 |
 | Frontend | React 19, TanStack Router/Query, Tailwind CSS | 라우팅과 서버 상태를 라이브러리에 위임 |

@@ -18,7 +18,7 @@ Naru는 Email, Slack, Discord, Telegram 등 여러 채널을 통합 관리하고
 - TypeScript
 - NestJS
 - Prisma
-- Neon PostgreSQL
+- PostgreSQL
 
 ### Queue / Cache
 
@@ -268,7 +268,7 @@ tests/
 - Monorepo 구성
 - NestJS API 구성
 - React 앱 구성
-- Prisma 및 Neon 연결
+- Prisma 및 PostgreSQL 연결
 - Valkey 연결
 - BullMQ 기본 설정
 - Clerk 인증 연동
