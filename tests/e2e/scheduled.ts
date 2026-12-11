@@ -1,15 +1,31 @@
-// 예약 발송 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// 예약 발송 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { buildDeliveryJobId, SEND_JOB_NAME } from '@naru/contracts';
+import type { Body, Harness } from './harness.ts';
 
-const later = (ms) => new Date(Date.now() + ms).toISOString();
+const later = (ms: number) => new Date(Date.now() + ms).toISOString();
 
-export async function scheduledScenarios(h) {
+export async function scheduledScenarios(
+  h: Pick<
+    Harness,
+    | 'call'
+    | 'check'
+    | 'prisma'
+    | 'redis'
+    | 'request'
+    | 'sink'
+    | 'sinkRequests'
+    | 'slackQueue'
+    | 'startWorker'
+    | 'stop'
+    | 'until'
+  >,
+) {
   let worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'scheduled' } });
   const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name: 's' } })).key;
-  const channel = async (name) =>
+  const channel = async (name: string) =>
     (
       await h.call('/v1/channels', {
         body: {
@@ -20,13 +36,13 @@ export async function scheduledScenarios(h) {
         },
       })
     ).id;
-  const post = (body, idempotencyKey) =>
+  const post = (body: unknown, idempotencyKey?: string) =>
     h.request('/v1/messages', {
       token: key,
       body,
       headers: idempotencyKey ? { 'idempotency-key': idempotencyKey } : {},
     });
-  const read = (id) => h.call(`/v1/messages/${id}`, { token: key });
+  const read = (id: string) => h.call(`/v1/messages/${id}`, { token: key });
   const dashboard = `/v1/projects/${project.id}/messages`;
 
   // 1. 범위 검사
@@ -50,8 +66,8 @@ export async function scheduledScenarios(h) {
   const [event] = await h.prisma.outboxEvent.findMany({ where: { aggregateId: delivery.id } });
   assert.equal(event.availableAt.getTime(), scheduledAt);
 
-  const listed = async (state) =>
-    (await h.call(`${dashboard}?state=${state}`)).data.map((item) => item.id);
+  const listed = async (state: string) =>
+    (await h.call(`${dashboard}?state=${state}`)).data.map((item: Body) => item.id);
   assert.ok((await listed('scheduled')).includes(message.id));
   assert.ok(!(await listed('in_progress')).includes(message.id));
 

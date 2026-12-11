@@ -2,26 +2,42 @@
 // 일정이 UTC 하루 한 번이라 "방금 지난 예정 시각"을 일정의 시각(HH:MM)을 지금 직전으로 두어 만든다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { nextOccurrence, occurrencesBetween } from '@naru/shared';
+import { nextOccurrence, occurrencesBetween, type Schedule } from '@naru/shared';
+import type { Body, Harness } from './harness.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const hhmm = (offsetMs) => {
+const hhmm = (offsetMs: number) => {
   const date = new Date(Date.now() + offsetMs);
 
   return `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
 };
-const schedule = (time) => ({ frequency: 'DAILY', time, timezone: 'UTC' });
+const schedule = (time: string): Schedule => ({ frequency: 'DAILY', time, timezone: 'UTC' });
 /** 가장 최근에 지난 예정 시각 */
-const latestOccurrence = (time) => nextOccurrence(schedule(time), new Date(Date.now() - DAY));
-const people = (count) => Array.from({ length: count }, (_, index) => ({ to: `c-${index}` }));
+const latestOccurrence = (time: string) =>
+  nextOccurrence(schedule(time), new Date(Date.now() - DAY));
+const people = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ to: `c-${index}` }));
 
-export async function campaignScenarios(h) {
+export async function campaignScenarios(
+  h: Pick<
+    Harness,
+    | 'call'
+    | 'check'
+    | 'prisma'
+    | 'request'
+    | 'sink'
+    | 'sinkRequests'
+    | 'startWorker'
+    | 'stop'
+    | 'until'
+  >,
+) {
   const worker = await h.startWorker();
   const as = { 'x-test-user': 'campaign-user' };
   const project = await h.call('/v1/projects', { body: { name: 'campaign' }, headers: as });
   const base = `/v1/projects/${project.id}/campaigns`;
-  const channelOf = async (name) =>
+  const channelOf = async (name: string) =>
     (
       await h.call('/v1/channels', {
         headers: as,
@@ -51,12 +67,13 @@ export async function campaignScenarios(h) {
         ...extra,
       },
     });
-  const patch = (id, body) => h.request(`${base}/${id}`, { headers: as, method: 'PATCH', body });
-  const runsOf = (id) =>
+  const patch = (id: string, body: unknown) =>
+    h.request(`${base}/${id}`, { headers: as, method: 'PATCH', body });
+  const runsOf = (id: string) =>
     h.prisma.campaignRun.findMany({ where: { campaignId: id }, orderBy: { occurrenceAt: 'asc' } });
-  const makeDue = (id, occurrence) =>
+  const makeDue = (id: string, occurrence: Date) =>
     h.prisma.campaign.update({ where: { id }, data: { nextRunAt: occurrence } });
-  const row = (id) => h.prisma.campaign.findUniqueOrThrow({ where: { id } });
+  const row = (id: string) => h.prisma.campaign.findUniqueOrThrow({ where: { id } });
 
   // 1. 만들 때의 검사. 시간대는 필수이고 IANA여야 하며, 일정과 내용이 맞아야 한다.
   assert.equal((await create({ timezone: undefined })).status, 400);
@@ -106,10 +123,10 @@ export async function campaignScenarios(h) {
   assert.equal(await h.prisma.campaignRun.count({ where: { campaignId: id } }), 1);
   assert.equal(run.status, 'CREATED');
   assert.equal(run.occurrenceAt.toISOString(), occurrence.toISOString());
-  assert.equal(await h.prisma.batch.count({ where: { id: run.batchId } }), 1);
-  assert.ok(advanced.nextRunAt > new Date(), 'the schedule moved to the next future time');
+  assert.equal(await h.prisma.batch.count({ where: { id: run.batchId! } }), 1);
+  assert.ok(advanced.nextRunAt! > new Date(), 'the schedule moved to the next future time');
   assert.equal(
-    advanced.nextRunAt.toISOString(),
+    advanced.nextRunAt!.toISOString(),
     nextOccurrence(schedule(made.body.time), new Date()).toISOString(),
   );
   assert.equal((await h.sinkRequests('/slack/ok/camp-main')).length, 3);
@@ -136,7 +153,7 @@ export async function campaignScenarios(h) {
     new Date(edited.body.nextRunAt).toISOString(),
     nextOccurrence(schedule(newTime), new Date(edited.body.updatedAt)).toISOString(),
   );
-  assert.equal((await h.prisma.batch.findUniqueOrThrow({ where: { id: firstBatch } })).body, 'v1');
+  assert.equal((await h.prisma.batch.findUniqueOrThrow({ where: { id: firstBatch! } })).body, 'v1');
   // 내용은 통째로 바뀐다: 제목이 딸린 본문으로 바꾸고, 다시 본문만 보내면 이전 제목이 남지 않는다.
   assert.equal((await patch(id, { subject: 's', text: 'v2' })).body.subject, 's');
   assert.equal((await patch(id, { text: 'v2' })).body.subject, null);
@@ -148,11 +165,11 @@ export async function campaignScenarios(h) {
   await h.until('second run', async () => (await runsOf(id)).length === 2);
   // 일정 시각을 앞으로 당겼으니 새 실행의 예정 시각이 더 이르다. 순서가 아니라 Batch로 찾는다.
   const next = (await runsOf(id)).find((r) => r.batchId !== firstBatch);
-  const secondBatch = await h.prisma.batch.findUniqueOrThrow({ where: { id: next.batchId } });
+  const secondBatch = await h.prisma.batch.findUniqueOrThrow({ where: { id: next!.batchId! } });
 
-  assert.equal(next.status, 'CREATED');
+  assert.equal(next!.status, 'CREATED');
   assert.equal(secondBatch.body, 'v2');
-  assert.equal((await h.prisma.batch.findUniqueOrThrow({ where: { id: firstBatch } })).body, 'v1');
+  assert.equal((await h.prisma.batch.findUniqueOrThrow({ where: { id: firstBatch! } })).body, 'v1');
   h.check(
     'campaign edit',
     'the next run used the edited content; the earlier batch kept its snapshot',
@@ -187,7 +204,7 @@ export async function campaignScenarios(h) {
     await h.prisma.batch.count({ where: { id: { in: missedRuns.map((r) => r.batchId ?? '') } } }),
     0,
   );
-  assert.ok((await row(missed.id)).nextRunAt > new Date());
+  assert.ok((await row(missed.id)).nextRunAt! > new Date());
   h.check(
     'campaign missed',
     `${expected.length} missed occurrences recorded as FAILED/MISSED, nothing sent`,
@@ -214,11 +231,13 @@ export async function campaignScenarios(h) {
   assert.equal(skipped.status, 'SKIPPED');
   assert.equal(skipped.reason, 'USAGE_LIMIT_EXCEEDED');
   assert.equal(skipped.batchId, null);
+  const detail = skipped.detail as Body;
+
   assert.deepEqual(
-    { limit: skipped.detail.limit, used: skipped.detail.used, requested: skipped.detail.requested },
+    { limit: detail.limit, used: detail.used, requested: detail.requested },
     { limit: 5, used: 3, requested: 4 },
   );
-  assert.ok((await row(limited.id)).nextRunAt > new Date(), 'the schedule kept going');
+  assert.ok((await row(limited.id)).nextRunAt! > new Date(), 'the schedule kept going');
   assert.equal(
     (await h.prisma.usageCounter.findFirstOrThrow({ where: { organizationId } })).deliveryCount,
     3,
@@ -243,8 +262,8 @@ export async function campaignScenarios(h) {
 
   const again = (await runsOf(limited.id)).find((r) => r.status === 'CREATED');
 
-  assert.equal(again.status, 'CREATED');
-  assert.ok(again.batchId);
+  assert.equal(again!.status, 'CREATED');
+  assert.ok(again!.batchId);
   h.check(
     'campaign usage',
     'over the limit -> SKIPPED, nothing reserved, schedule continued; after the refill the same occurrence stayed skipped and the next one ran',
@@ -254,7 +273,7 @@ export async function campaignScenarios(h) {
   const doomedChannel = await channelOf('camp-doomed');
   const doomed = (await create({ name: 'doomed', channelId: doomedChannel })).body;
 
-  const subscribe = async (path, events) => {
+  const subscribe = async (path: string, events: string[]) => {
     await h.call('/v1/webhooks', {
       headers: as,
       body: { projectId: project.id, url: h.sink + path, events },
@@ -274,7 +293,7 @@ export async function campaignScenarios(h) {
   assert.equal(failed.status, 'FAILED');
   assert.equal(failed.reason, 'CHANNEL_NOT_AVAILABLE');
   assert.equal(failed.batchId, null);
-  assert.ok((await row(doomed.id)).nextRunAt > new Date());
+  assert.ok((await row(doomed.id)).nextRunAt! > new Date());
   h.check('campaign channel', 'a disabled channel failed only that run with CHANNEL_NOT_AVAILABLE');
 
   await h.until('campaign alert', async () => (await alerts()).length === 1);
@@ -313,12 +332,12 @@ export async function campaignScenarios(h) {
 
   assert.equal(list.data.length, 2);
   assert.ok(list.nextCursor);
-  assert.ok(list.data.every((campaign) => campaign.recipients === undefined));
+  assert.ok(list.data.every((campaign: Body) => campaign.recipients === undefined));
 
   const runs = await h.call(`${base}/${id}/runs`, { headers: as });
 
   assert.deepEqual(
-    runs.data.map((r) => r.status),
+    runs.data.map((r: Body) => r.status),
     ['CREATED', 'CREATED'],
   );
   assert.ok(runs.data[0].occurrenceAt > runs.data[1].occurrenceAt, 'newest first');
@@ -331,7 +350,7 @@ export async function campaignScenarios(h) {
   assert.equal((await h.request(`${base}/${id}`, { headers: as, method: 'DELETE' })).status, 204);
   assert.equal((await h.request(`${base}/${id}`, { headers: as })).status, 404);
   assert.equal(
-    await h.prisma.batch.count({ where: { id: firstBatch } }),
+    await h.prisma.batch.count({ where: { id: firstBatch! } }),
     1,
     'deleting a campaign keeps the batches it created',
   );
@@ -356,7 +375,7 @@ export async function campaignScenarios(h) {
   await h.until('solo ran', async () => (await runsOf(solo.body.id)).length === 1);
 
   const [soloRun] = await runsOf(solo.body.id);
-  const soloBatch = await h.prisma.batch.findUniqueOrThrow({ where: { id: soloRun.batchId } });
+  const soloBatch = await h.prisma.batch.findUniqueOrThrow({ where: { id: soloRun.batchId! } });
 
   assert.equal(soloRun.status, 'CREATED');
   assert.equal(soloBatch.total, 1);
@@ -395,7 +414,7 @@ export async function campaignScenarios(h) {
   );
 
   // 8. 같은 시각에 몰린 캠페인(한 번에 읽는 20개보다 많다)이 한 틱에 모두 실행된다. 놓친 것으로 기록되면 안 된다.
-  const crowd = [];
+  const crowd: string[] = [];
   const crowdTime = hhmm(-MINUTE);
 
   for (let index = 0; index < 25; index++) {

@@ -1,10 +1,16 @@
-// 발송 통계와 목록 필터 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// 발송 통계와 목록 필터 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
+import type { Body, Harness, RequestOptions } from './harness.ts';
 
-export async function analyticsScenarios(h) {
+export async function analyticsScenarios(
+  h: Pick<
+    Harness,
+    'call' | 'check' | 'prisma' | 'request' | 'sink' | 'startWorker' | 'stop' | 'until'
+  >,
+) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'analytics' } });
-  const channel = async (name, path) => {
+  const channel = async (name: string, path: string) => {
     const created = await h.call('/v1/channels', {
       body: {
         projectId: project.id,
@@ -20,7 +26,7 @@ export async function analyticsScenarios(h) {
   const good = await channel('good', '/slack/ok/an-good');
   const broken = await channel('broken', '/slack/400/an-bad');
   const base = `/v1/projects/${project.id}/messages`;
-  const send = (text, ...ids) =>
+  const send = (text: string, ...ids: string[]) =>
     h.call(base, { body: { text, targets: ids.map((channelId) => ({ channelId })) } });
 
   const first = await send('alpha 100%', good);
@@ -31,14 +37,14 @@ export async function analyticsScenarios(h) {
   await h.until('all settled', async () => {
     const list = await h.call(base);
 
-    return list.data.every((message) => !['PENDING', 'PROCESSING'].includes(message.status));
+    return list.data.every((message: Body) => !['PENDING', 'PROCESSING'].includes(message.status));
   });
   await h.prisma.message.update({
     where: { id: old.id },
     data: { createdAt: new Date(Date.now() - 29 * 3_600_000) },
   });
 
-  const usage = (query, options) =>
+  const usage = (query: string, options?: RequestOptions) =>
     h.call(`/v1/analytics/usage?projectId=${project.id}&${query}`, options);
   const day = await usage('range=24h');
   assert.equal(day.messages, 3);
@@ -56,7 +62,7 @@ export async function analyticsScenarios(h) {
   );
   assert.ok(Date.parse(day.from) <= Date.now() && Date.parse(day.to) > Date.now());
   assert.deepEqual(
-    day.channels.map((item) => [item.name, item.succeeded, item.failed]),
+    day.channels.map((item: Body) => [item.name, item.succeeded, item.failed]),
     [
       ['good', 2, 0],
       ['broken', 0, 2],
@@ -70,12 +76,13 @@ export async function analyticsScenarios(h) {
   // 한국 시간의 자정에서 구간이 나뉜다
   assert.equal(new Date(week.series[0].start).getUTCHours(), 15);
   assert.equal(
-    week.series.reduce((sum, bucket) => sum + bucket.succeeded + bucket.failed, 0),
+    week.series.reduce((sum: number, bucket: Body) => sum + bucket.succeeded + bucket.failed, 0),
     5,
   );
   h.check('usage analytics', 'counts by range, channel and local-day buckets');
 
-  const ids = async (query) => (await h.call(`${base}?${query}`)).data.map((message) => message.id);
+  const ids = async (query: string) =>
+    (await h.call(`${base}?${query}`)).data.map((message: Body) => message.id);
   assert.deepEqual(await ids('state=failed'), [third.id, second.id]);
   assert.deepEqual(await ids('state=succeeded'), [first.id, old.id]);
   assert.deepEqual(await ids('state=in_progress'), []);
@@ -98,7 +105,8 @@ export async function analyticsScenarios(h) {
     'both failed',
     async () => (await h.call(`${base}/${twice.id}`)).status === 'FAILED',
   );
-  const failing = async () => (await usage('range=24h')).recentFailures.map((f) => f.messageId);
+  const failing = async () =>
+    (await usage('range=24h')).recentFailures.map((f: Body) => f.messageId);
   // second와 third는 거의 동시에 실패해 둘의 순서는 Worker 처리 순서에 달려 있다.
   const [latest, ...earlier] = await failing();
   assert.equal(latest, twice.id);

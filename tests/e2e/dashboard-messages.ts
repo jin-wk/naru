@@ -1,12 +1,26 @@
-// 대시보드(Clerk) 메시지 API 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// 대시보드(Clerk) 메시지 API 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
+import type { Body, Harness, RequestOptions } from './harness.ts';
 
-export async function dashboardMessageScenarios(h) {
+export async function dashboardMessageScenarios(
+  h: Pick<
+    Harness,
+    | 'call'
+    | 'check'
+    | 'prisma'
+    | 'request'
+    | 'sink'
+    | 'sinkRequests'
+    | 'startWorker'
+    | 'stop'
+    | 'until'
+  >,
+) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'dashboard' } });
   const sibling = await h.call('/v1/projects', { body: { name: 'dashboard-2' } });
   const base = `/v1/projects/${project.id}/messages`;
-  const channel = async (name, path) =>
+  const channel = async (name: string, path: string) =>
     (
       await h.call('/v1/channels', {
         body: {
@@ -23,7 +37,7 @@ export async function dashboardMessageScenarios(h) {
   await h.prisma.channel.update({ where: { id: flaky }, data: { maxAttempts: 1 } });
   const body = { text: 'from dashboard', targets: [{ channelId: ok }, { channelId: flaky }] };
   const post = () => h.request(base, { body, headers: { 'idempotency-key': 'dash-1' } });
-  const status = (id, expected) =>
+  const status = (id: string, expected: string) =>
     h.until(`message to be ${expected}`, async () => {
       const message = await h.call(`${base}/${id}`);
 
@@ -34,13 +48,13 @@ export async function dashboardMessageScenarios(h) {
   assert.equal(first.status, 202);
   assert.equal((await post()).body.id, first.body.id);
   const partial = await status(first.body.id, 'PARTIALLY_FAILED');
-  const failed = partial.deliveries.find((delivery) => delivery.channelId === flaky);
+  const failed = partial.deliveries.find((delivery: Body) => delivery.channelId === flaky);
   assert.deepEqual(failed.channel, { name: 'flaky', type: 'SLACK' });
   assert.equal(failed.attempts.length, 1);
   assert.ok(!JSON.stringify(partial).includes(h.sink));
   const list = await h.call(base);
   assert.deepEqual(
-    list.data.map((message) => message.id),
+    list.data.map((message: Body) => message.id),
     [first.body.id],
   );
   h.check('dashboard send', 'replayed by key; list and timeline without credentials');
@@ -50,13 +64,13 @@ export async function dashboardMessageScenarios(h) {
   assert.equal((await h.sinkRequests('/slack/ok/d-ok')).length, 1);
   h.check('dashboard retry', 'only the failed delivery resent');
 
-  const paths = (projectId, id) => [
+  const paths = (projectId: string, id: string): [string, RequestOptions][] => [
     [`/v1/projects/${projectId}/messages`, {}],
     [`/v1/projects/${projectId}/messages`, { body }],
     [`/v1/projects/${projectId}/messages/${id}`, {}],
     [`/v1/projects/${projectId}/messages/${id}/retry`, { method: 'POST' }],
   ];
-  const statuses = (projectId, headers) =>
+  const statuses = (projectId: string, headers?: Record<string, string>) =>
     Promise.all(
       paths(projectId, first.body.id).map(
         async ([path, options]) => (await h.request(path, { ...options, headers })).status,

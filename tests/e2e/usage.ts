@@ -1,9 +1,15 @@
 // 월 발송 상한 시나리오. 다른 시나리오의 조직과 섞이지 않도록 별도 사용자(= 별도 조직)로 진행한다.
 import assert from 'node:assert/strict';
+import type { Harness } from './harness.ts';
 
 const LATER = () => new Date(Date.now() + 3_600_000).toISOString();
 
-export async function usageScenarios(h) {
+export async function usageScenarios(
+  h: Pick<
+    Harness,
+    'call' | 'check' | 'prisma' | 'request' | 'sink' | 'startWorker' | 'stop' | 'until'
+  >,
+) {
   const worker = await h.startWorker();
   const as = { 'x-test-user': 'usage-user' };
   const project = await h.call('/v1/projects', { body: { name: 'usage' }, headers: as });
@@ -37,16 +43,20 @@ export async function usageScenarios(h) {
   const { organizationId } = await h.prisma.project.findUniqueOrThrow({
     where: { id: project.id },
   });
-  const setLimit = (monthlyDeliveryLimit) =>
+  const setLimit = (monthlyDeliveryLimit: number | null) =>
     h.prisma.organization.update({ where: { id: organizationId }, data: { monthlyDeliveryLimit } });
   const used = async () => (await h.call('/v1/usage', { token: key })).used;
-  const send = (extra = {}, idempotencyKey, targets = [{ channelId }]) =>
+  const send = (
+    extra: object = {},
+    idempotencyKey?: string,
+    targets: { channelId: string; to?: string }[] = [{ channelId }],
+  ) =>
     h.request('/v1/messages', {
       token: key,
       body: { text: 'u', targets, ...extra },
       headers: idempotencyKey ? { 'idempotency-key': idempotencyKey } : {},
     });
-  const batch = (count, extra = {}, idempotencyKey) =>
+  const batch = (count: number, extra: object = {}, idempotencyKey?: string) =>
     h.request('/v1/batches', {
       token: key,
       body: {

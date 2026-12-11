@@ -7,7 +7,7 @@
 //   DATABASE_URL=$U DIRECT_URL=$U pnpm --filter @naru/database exec prisma migrate deploy
 // 실행(루트에서, 빌드 포함): pnpm e2e
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { createWriteStream, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -19,20 +19,22 @@ import {
   SEND_JOB_NAME,
 } from '@naru/contracts';
 import { createPrismaClient } from '@naru/database';
+import type { MessageDetail } from '@naru/sdk';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
-import { analyticsScenarios } from './analytics.mjs';
-import { batchScenarios } from './batch.mjs';
-import { campaignScenarios } from './campaign.mjs';
-import { channelScenarios } from './channels.mjs';
-import { dashboardMessageScenarios } from './dashboard-messages.mjs';
-import { projectScenarios } from './projects.mjs';
-import { rateLimitScenarios } from './rate-limit.mjs';
-import { scheduledScenarios } from './scheduled.mjs';
-import { smtpScenarios } from './smtp.mjs';
-import { templateScenarios } from './templates.mjs';
-import { usageScenarios } from './usage.mjs';
-import { webhookScenarios } from './webhooks.mjs';
+import { analyticsScenarios } from './analytics.ts';
+import { batchScenarios } from './batch.ts';
+import { campaignScenarios } from './campaign.ts';
+import { channelScenarios } from './channels.ts';
+import { dashboardMessageScenarios } from './dashboard-messages.ts';
+import type { Body, Env, RequestOptions, SinkRequest } from './harness.ts';
+import { projectScenarios } from './projects.ts';
+import { rateLimitScenarios } from './rate-limit.ts';
+import { scheduledScenarios } from './scheduled.ts';
+import { smtpScenarios } from './smtp.ts';
+import { templateScenarios } from './templates.ts';
+import { usageScenarios } from './usage.ts';
+import { webhookScenarios } from './webhooks.ts';
 
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://naru:naru@localhost:5433/naru_e2e';
@@ -48,7 +50,7 @@ const API = 'http://localhost:3040';
 const USER = 'e2e-reliability';
 const root = resolve(import.meta.dirname, '../..');
 const logDir = mkdtempSync(join(tmpdir(), 'naru-e2e-'));
-const children = new Set();
+const children = new Set<ChildProcess>();
 
 // 개발용 .env의 Provider 주소 재정의가 섞이지 않게 비운다(빈 값은 .env보다 우선하고 미설정으로 검증된다).
 const sharedEnv = {
@@ -62,11 +64,11 @@ const sharedEnv = {
   // sink가 localhost의 http라서 허용한다. 차단 동작은 이 값을 끈 프로세스로 따로 확인한다.
   ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: 'true',
   ALLOW_PRIVATE_SMTP_HOSTS: 'true',
-  // 기존 시나리오는 한 조직에서 짧은 시간에 많이 보낸다. 한도는 rate-limit.mjs에서 낮춘 API로 따로 확인한다.
+  // 기존 시나리오는 한 조직에서 짧은 시간에 많이 보낸다. 한도는 rate-limit.ts에서 낮춘 API로 따로 확인한다.
   API_RATE_LIMIT_WRITE_PER_SEC: '10000',
   API_RATE_LIMIT_READ_PER_SEC: '10000',
   API_RATE_LIMIT_BATCH_PER_SEC: '10000',
-  // 기존 시나리오가 월 상한에 걸리지 않게 크게 둔다. 상한은 usage.mjs에서 조직별로 낮춰 확인한다.
+  // 기존 시나리오가 월 상한에 걸리지 않게 크게 둔다. 상한은 usage.ts에서 조직별로 낮춰 확인한다.
   MONTHLY_DELIVERY_LIMIT: '100000000',
   API_RATE_LIMIT_BURST_SECONDS: '10',
 };
@@ -96,7 +98,7 @@ const workerEnv = {
   RATE_LIMIT_DISCORD_PER_SEC: '2',
 };
 
-function start(name, cwd, script, env) {
+function start(name: string, cwd: string, script: string, env: Env) {
   const child = spawn(process.execPath, [script], { cwd: resolve(root, cwd), env });
   const log = createWriteStream(join(logDir, `${name}.log`), { flags: 'a' });
 
@@ -108,7 +110,7 @@ function start(name, cwd, script, env) {
   return child;
 }
 
-async function stop(child, signal = 'SIGTERM') {
+async function stop(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM'): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return;
   }
@@ -118,14 +120,14 @@ async function stop(child, signal = 'SIGTERM') {
   await exited;
 }
 
-async function until(label, probe, timeoutMs = 30_000) {
+async function until<T>(label: string, probe: () => Promise<T>, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
     const value = await probe().catch(() => null);
 
     if (value) {
-      return value;
+      return value as Exclude<T, false | 0 | '' | null | undefined>;
     }
 
     await sleep(100);
@@ -134,9 +136,9 @@ async function until(label, probe, timeoutMs = 30_000) {
   throw new Error(`Timed out waiting for ${label} (logs: ${logDir})`);
 }
 
-const up = (url) => until(url, async () => (await fetch(url)).ok);
+const up = (url: string) => until(url, async () => (await fetch(url)).ok);
 
-async function startWorker(overrides = {}, port = '3041') {
+async function startWorker(overrides: Env = {}, port = '3041') {
   const env = { ...workerEnv, ...overrides, WORKER_HEALTH_PORT: port };
   const worker = start('worker', 'apps/worker', 'dist/main.js', env);
   await up(`http://localhost:${port}`);
@@ -145,8 +147,8 @@ async function startWorker(overrides = {}, port = '3041') {
 }
 
 /** 환경 변수를 바꾼 API를 하나 더 띄운다. */
-async function startApi(overrides, port) {
-  const child = start(`api-${port}`, 'tests', 'e2e/api-server.mjs', {
+async function startApi(overrides: Env, port: string) {
+  const child = start(`api-${port}`, 'tests', 'e2e/api-server.ts', {
     ...sharedEnv,
     ...overrides,
     PORT: port,
@@ -159,7 +161,7 @@ async function startApi(overrides, port) {
 
 /** 내부 주소 허용을 끈 API를 하나 더 띄운다. */
 async function startStrictApi() {
-  const child = start('api-strict', 'tests', 'e2e/api-server.mjs', {
+  const child = start('api-strict', 'tests', 'e2e/api-server.ts', {
     ...sharedEnv,
     PORT: '3043',
     ALLOW_PRIVATE_WEBHOOK_ENDPOINTS: 'false',
@@ -169,7 +171,10 @@ async function startStrictApi() {
   return { child, url: STRICT_API };
 }
 
-async function request(path, { token, body, headers = {}, method, base = API } = {}) {
+async function request(
+  path: string,
+  { token, body, headers = {}, method, base = API }: RequestOptions = {},
+): Promise<{ status: number; body: Body }> {
   const response = await fetch(base + path, {
     method: method ?? (body ? 'POST' : 'GET'),
     headers: {
@@ -177,7 +182,7 @@ async function request(path, { token, body, headers = {}, method, base = API } =
       ...(token ? { authorization: `Bearer ${token}` } : { 'x-test-user': USER }),
       ...headers,
     },
-    body: body && JSON.stringify(body),
+    body: body ? JSON.stringify(body) : undefined,
   });
 
   const text = await response.text();
@@ -185,7 +190,7 @@ async function request(path, { token, body, headers = {}, method, base = API } =
   return { status: response.status, body: text ? JSON.parse(text) : null };
 }
 
-async function call(path, options) {
+async function call(path: string, options?: RequestOptions): Promise<Body> {
   const { status, body } = await request(path, options);
 
   assert.ok(status < 300, `${path} -> ${status} ${JSON.stringify(body)}`);
@@ -193,20 +198,23 @@ async function call(path, options) {
   return body;
 }
 
-const sinkRequests = async (path) =>
-  (await (await fetch(`${SINK}/requests`)).json()).filter((entry) => entry.path === path);
+const sinkRequests = async (path: string) => {
+  const response = await fetch(`${SINK}/requests`);
+
+  return ((await response.json()) as SinkRequest[]).filter((entry) => entry.path === path);
+};
 
 const prisma = createPrismaClient(DATABASE_URL);
 const redis = new Redis(VALKEY_URL, { maxRetriesPerRequest: null });
 const slackQueue = new Queue(DELIVERY_QUEUE_BY_CHANNEL.SLACK, { connection: redis });
 const webhookQueue = new Queue(QUEUE_NAMES.webhook, { connection: redis });
 
-let project;
-let apiKey;
+let project: { id: string };
+let apiKey: string;
 let sequence = 0;
 
 /** sink 경로로 향하는 웹훅 채널을 만든다. */
-async function createChannel(mode, type = 'SLACK') {
+async function createChannel(mode: string, type = 'SLACK') {
   sequence += 1;
   const path = `/${type.toLowerCase()}/${mode}/${sequence}`;
   const channel = await call('/v1/channels', {
@@ -221,7 +229,7 @@ async function createChannel(mode, type = 'SLACK') {
   return { path, channelId: channel.id };
 }
 
-async function sendTo({ path, channelId }, text = path) {
+async function sendTo({ path, channelId }: { path: string; channelId: string }, text = path) {
   const message = await call('/v1/messages', {
     token: apiKey,
     body: { text, targets: [{ channelId }] },
@@ -230,11 +238,11 @@ async function sendTo({ path, channelId }, text = path) {
   return { path, id: message.id, deliveryId: message.deliveries[0].id };
 }
 
-const send = async (mode) => sendTo(await createChannel(mode), mode);
+const send = async (mode: string) => sendTo(await createChannel(mode), mode);
 
-const read = (id) => call(`/v1/messages/${id}`, { token: apiKey });
+const read = (id: string): Promise<MessageDetail> => call(`/v1/messages/${id}`, { token: apiKey });
 
-const settled = (id, timeoutMs) =>
+const settled = (id: string, timeoutMs?: number) =>
   until(
     `message ${id} to settle`,
     async () => {
@@ -245,17 +253,17 @@ const settled = (id, timeoutMs) =>
     timeoutMs,
   );
 
-const deliveryIs = (id, status) =>
+const deliveryIs = (id: string, status: string) =>
   until(`delivery of ${id} to be ${status}`, async () => {
     const message = await read(id);
 
     return message.deliveries[0].status === status && message;
   });
 
-const summary = (message) =>
+const summary = (message: MessageDetail) =>
   message.deliveries[0].attempts.map((attempt) => attempt.errorCode ?? attempt.status).join(', ');
 
-function check(name, detail) {
+function check(name: string, detail: string) {
   console.log(`PASS ${name}: ${detail}`);
 }
 
@@ -388,7 +396,7 @@ async function scenarios() {
     await redis.zadd(`bull:${slackQueue.name}:failed`, Date.now(), jobId);
     await redis.lrem(`bull:${slackQueue.name}:wait`, 0, jobId);
     await redis.lrem(`bull:${slackQueue.name}:paused`, 0, jobId);
-    assert.equal(await (await slackQueue.getJob(jobId)).getState(), 'failed');
+    assert.equal(await (await slackQueue.getJob(jobId))!.getState(), 'failed');
     await slackQueue.resume();
 
     assert.equal((await settled(stuck.id)).status, 'COMPLETED');
@@ -540,7 +548,7 @@ async function scenarios() {
   check('all webhook events', 'terminal');
 }
 
-const postMessage = (body, key, token = apiKey) =>
+const postMessage = (body: unknown, key?: string, token = apiKey) =>
   request('/v1/messages', { token, body, headers: key ? { 'idempotency-key': key } : {} });
 
 async function idempotencyScenarios() {
@@ -640,7 +648,8 @@ async function idempotencyScenarios() {
   });
 }
 
-const retry = (id) => request(`/v1/messages/${id}/retry`, { token: apiKey, method: 'POST' });
+const retry = (id: string) =>
+  request(`/v1/messages/${id}/retry`, { token: apiKey, method: 'POST' });
 
 async function manualRetryScenarios() {
   // 5번 실패 -> FAILED -> 수동 재시도 -> 6번째 성공
@@ -700,7 +709,8 @@ async function circuitScenarios() {
     CIRCUIT_OPEN_MS: String(openMs),
     CIRCUIT_MAX_DEFER_MS: '8000',
   });
-  const times = async (path) => (await sinkRequests(path)).map((entry) => Date.parse(entry.at));
+  const times = async (path: string) =>
+    (await sinkRequests(path)).map((entry) => Date.parse(entry.at));
 
   // 3번 실패 -> 차단 -> 차단 중에는 같은 채널로 요청이 나가지 않고, 다른 채널은 정상 발송된다
   const broken = await createChannel('flaky/3');
@@ -769,7 +779,7 @@ async function rateLimitScenario() {
   }
 
   const sent = (await sinkRequests(channel.path)).map((entry) => Date.parse(entry.at)).sort();
-  const span = sent.at(-1) - sent[0];
+  const span = sent.at(-1)! - sent[0];
   assert.equal(sent.length, 8);
   assert.ok(span >= 2900, `8 sends within ${span}ms`);
   check('rate limit', `8 sends took ${span}ms at 2/s with two workers`);
@@ -787,8 +797,8 @@ try {
   await prisma.$executeRawUnsafe('TRUNCATE organization, outbox_event CASCADE');
   await redis.flushdb();
 
-  start('sink', 'tests', 'e2e/sink.mjs', { ...sharedEnv, PORT: '4020' });
-  start('api', 'tests', 'e2e/api-server.mjs', {
+  start('sink', 'tests', 'e2e/sink.ts', { ...sharedEnv, PORT: '4020' });
+  start('api', 'tests', 'e2e/api-server.ts', {
     ...sharedEnv,
     PORT: '3040',
     ALLOW_CUSTOM_WEBHOOK_HOSTS: 'true',

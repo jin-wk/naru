@@ -1,22 +1,23 @@
 // SMTP 이메일 채널 시나리오. 가짜 SMTP 서버로 API 등록부터 Worker 발송까지 확인한다.
 import assert from 'node:assert/strict';
-import { createServer } from 'node:net';
+import { type AddressInfo, createServer, type Socket } from 'node:net';
+import type { Harness } from './harness.ts';
 
 function fakeSmtp() {
-  const mails = [];
-  const sockets = new Set();
+  const mails: string[] = [];
+  const sockets = new Set<Socket>();
   const server = createServer((socket) => {
     sockets.add(socket);
     socket.on('error', () => {});
-    let data = null;
+    let data: string[] | null = null;
     let buffer = '';
-    const reply = (line) => socket.write(`${line}\r\n`);
+    const reply = (line: string) => socket.write(`${line}\r\n`);
 
     reply('220 fake ready');
     socket.on('data', (chunk) => {
       buffer += chunk;
       const lines = buffer.split('\r\n');
-      buffer = lines.pop();
+      buffer = lines.pop() ?? '';
 
       for (const line of lines) {
         if (data) {
@@ -45,7 +46,9 @@ function fakeSmtp() {
   return {
     mails,
     listen: () =>
-      new Promise((done) => server.listen(0, '127.0.0.1', () => done(server.address().port))),
+      new Promise<number>((done) =>
+        server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)),
+      ),
     close: () => {
       for (const socket of sockets) {
         socket.destroy();
@@ -56,7 +59,9 @@ function fakeSmtp() {
   };
 }
 
-export async function smtpScenarios(h) {
+export async function smtpScenarios(
+  h: Pick<Harness, 'call' | 'check' | 'request' | 'startApi' | 'startWorker' | 'stop' | 'until'>,
+) {
   const smtp = fakeSmtp();
   const port = await smtp.listen();
   const worker = await h.startWorker();
@@ -80,7 +85,8 @@ export async function smtpScenarios(h) {
   assert.equal(smtp.mails.length, 1);
   h.check('smtp send', 'delivered through the worker');
 
-  const patch = (id, value) => h.request(`/v1/channels/${id}`, { method: 'PATCH', body: value });
+  const patch = (id: string, value: unknown) =>
+    h.request(`/v1/channels/${id}`, { method: 'PATCH', body: value });
   const renamed = await patch(channel.id, { name: 'smtp-renamed', config });
   assert.equal(renamed.status, 200);
   assert.deepEqual(renamed.body.config, config);

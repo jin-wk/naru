@@ -1,11 +1,34 @@
-// Webhook 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// Webhook 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { Body, Harness, RequestOptions, SinkRequest } from './harness.ts';
 
 const EVENTS = ['delivery.sent', 'delivery.failed'];
 
-export async function webhookScenarios(h) {
+interface Endpoint {
+  id: string;
+  secret: string;
+  path: string;
+}
+
+export async function webhookScenarios(
+  h: Pick<
+    Harness,
+    | 'call'
+    | 'check'
+    | 'prisma'
+    | 'redis'
+    | 'request'
+    | 'sink'
+    | 'sinkRequests'
+    | 'startStrictApi'
+    | 'startWorker'
+    | 'stop'
+    | 'until'
+    | 'webhookQueue'
+  >,
+) {
   let worker = await h.startWorker();
   let sequence = 0;
 
@@ -15,7 +38,7 @@ export async function webhookScenarios(h) {
     const project = await h.call('/v1/projects', { body: { name: `webhook-${sequence}` } });
     const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name: 'w' } })).key;
 
-    const endpoint = async (mode, events = EVENTS, url) => {
+    const endpoint = async (mode: string, events = EVENTS, url?: string) => {
       sequence += 1;
       const path = `/webhook/${mode}/${sequence}`;
       const created = await h.call('/v1/webhooks', {
@@ -25,7 +48,7 @@ export async function webhookScenarios(h) {
       return { ...created, path };
     };
 
-    const channel = async (mode, maxAttempts) => {
+    const channel = async (mode: string, maxAttempts?: number) => {
       sequence += 1;
       const created = await h.call('/v1/channels', {
         body: {
@@ -43,30 +66,30 @@ export async function webhookScenarios(h) {
       return created.id;
     };
 
-    const send = (...channelIds) =>
+    const send = (...channelIds: string[]) =>
       h.call('/v1/messages', {
         token: key,
         body: { text: 'secret body', targets: channelIds.map((channelId) => ({ channelId })) },
       });
 
-    const read = (id) => h.call(`/v1/messages/${id}`, { token: key });
+    const read = (id: string) => h.call(`/v1/messages/${id}`, { token: key });
 
     return { project, endpoint, channel, send, read };
   }
 
-  const events = async (endpoint) =>
+  const events = async (endpoint: Endpoint): Promise<Body[]> =>
     (await h.call(`/v1/webhooks/${endpoint.id}/events?limit=100`)).data;
 
-  const eventIs = (endpoint, status, timeoutMs) =>
+  const eventIs = (endpoint: Endpoint, status: string, timeoutMs?: number) =>
     h.until(
       `webhook event of ${endpoint.path} to be ${status}`,
       async () => (await events(endpoint)).find((event) => event.status === status),
       timeoutMs,
     );
 
-  const requests = (endpoint) => h.sinkRequests(endpoint.path);
+  const requests = (endpoint: Endpoint) => h.sinkRequests(endpoint.path);
 
-  const verify = (endpoint, request) => {
+  const verify = (endpoint: Endpoint, request: SinkRequest) => {
     const timestamp = request.headers['x-naru-timestamp'];
     const expected = createHmac('sha256', endpoint.secret)
       .update(`${timestamp}.${request.body}`)
@@ -76,7 +99,7 @@ export async function webhookScenarios(h) {
     assert.ok(Math.abs(Date.now() / 1000 - Number(timestamp)) < 300);
   };
 
-  const redeliver = (id, options = {}) =>
+  const redeliver = (id: string, options: RequestOptions = {}) =>
     h.request(`/v1/webhooks/events/${id}/redeliver`, { method: 'POST', ...options });
 
   // 성공과 최종 실패 알림, 서명, 구독 필터
@@ -110,7 +133,7 @@ export async function webhookScenarios(h) {
     h.check('webhook sent/failed', 'signed, filtered by subscription, no message body');
 
     const listed = await h.call(`/v1/webhooks?projectId=${s.project.id}`);
-    assert.ok(listed.data.every((item) => !('secret' in item) && !('secretEnc' in item)));
+    assert.ok(listed.data.every((item: Body) => !('secret' in item) && !('secretEnc' in item)));
     assert.match(all.secret, /^whsec_/);
     h.check('webhook secret', 'returned only on creation');
 
@@ -268,7 +291,7 @@ export async function webhookScenarios(h) {
     const s = await setup();
     const endpoint = await s.endpoint('ok', ['delivery.failed']);
     const moved = { ...endpoint, path: `${endpoint.path}-moved` };
-    const patch = (body, headers) =>
+    const patch = (body: unknown, headers?: Record<string, string>) =>
       h.request(`/v1/webhooks/${endpoint.id}`, { method: 'PATCH', body, headers });
 
     const updated = await patch({ url: h.sink + moved.path, events: ['delivery.sent'] });
@@ -303,7 +326,7 @@ export async function webhookScenarios(h) {
     h.check('webhook SSRF at send', 'localhost blocked by the worker');
 
     const strict = await h.startStrictApi();
-    const register = (url) =>
+    const register = (url: string) =>
       h.request('/v1/webhooks', {
         base: strict.url,
         body: { projectId: s.project.id, url, events: EVENTS },

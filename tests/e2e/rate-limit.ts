@@ -1,8 +1,9 @@
-// API 요청 한도 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// API 요청 한도 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 // 기존 시나리오가 한도에 걸리지 않도록 기본 API는 한도를 크게 올려 두었고, 여기서는 낮은 한도의 API를 따로 띄운다.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Naru, NaruError } from '@naru/sdk';
+import type { Harness } from './harness.ts';
 
 // 쓰기 초당 1건, 버킷 2개: 처음 두 요청은 통과하고 세 번째는 약 1초를 기다려야 한다.
 const LIMITS = {
@@ -12,10 +13,15 @@ const LIMITS = {
   API_RATE_LIMIT_BURST_SECONDS: '2',
 };
 
-export async function rateLimitScenarios(h) {
+export async function rateLimitScenarios(
+  h: Pick<
+    Harness,
+    'call' | 'check' | 'prisma' | 'sink' | 'startApi' | 'startWorker' | 'stop' | 'until'
+  >,
+) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'rate-limit' } });
-  const newKey = async (name) =>
+  const newKey = async (name: string) =>
     (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name } })).key;
   const [keyA, keyB, keyC, keyD] = await Promise.all(['a', 'b', 'c', 'd'].map(newKey));
   const channelId = (
@@ -43,7 +49,11 @@ export async function rateLimitScenarios(h) {
   const messages = () => h.prisma.message.count({ where: { projectId: project.id } });
 
   // 헤더까지 봐야 해서 직접 호출한다.
-  const raw = async (token, path, { body, key, base = api.url } = {}) => {
+  const raw = async (
+    token: string,
+    path: string,
+    { body, key, base = api.url }: { body?: unknown; key?: string; base?: string } = {},
+  ) => {
     const response = await fetch(base + path, {
       method: body ? 'POST' : 'GET',
       headers: {
@@ -51,7 +61,7 @@ export async function rateLimitScenarios(h) {
         'content-type': 'application/json',
         ...(key ? { 'idempotency-key': key } : {}),
       },
-      body: body && JSON.stringify(body),
+      body: body ? JSON.stringify(body) : undefined,
     });
     const text = await response.text();
 
@@ -61,7 +71,7 @@ export async function rateLimitScenarios(h) {
       body: text ? JSON.parse(text) : null,
     };
   };
-  const post = (token, text, key) =>
+  const post = (token: string, text: string, key?: string) =>
     raw(token, '/v1/messages', { body: { text, targets: [{ channelId }] }, key });
 
   // 1. 버킷이 비면 429와 Retry-After를 돌려준다.
@@ -116,7 +126,7 @@ export async function rateLimitScenarios(h) {
   await h.until(
     'rate-limit batch expanded',
     async () =>
-      (await h.prisma.batch.findUnique({ where: { id: batchFirst.body.id } })).expandedCount === 1,
+      (await h.prisma.batch.findUnique({ where: { id: batchFirst.body.id } }))?.expandedCount === 1,
   );
   h.check('batch rate limit', 'batches have their own bucket: 202 then 429 with Retry-After: 2');
 

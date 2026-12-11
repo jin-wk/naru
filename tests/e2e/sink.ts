@@ -1,5 +1,5 @@
 // 로컬 HTTP sink: Provider 웹훅 대신 요청을 받아 기록하고, 경로별로 성공/실패를 흉내 낸다.
-// 사용(tests/ 에서): node e2e/sink.mjs   (PORT 환경 변수, 기본 4010)
+// 사용(tests/ 에서): node e2e/sink.ts   (PORT 환경 변수, 기본 4010)
 //   POST /<provider>/ok     200
 //   POST /<provider>/400    400 (영구 실패)
 //   POST /<provider>/500    500 (재시도 가능 실패)
@@ -9,9 +9,13 @@
 //   POST /<provider>/hang/<N>/<아무 값>    같은 경로의 처음 N번은 15초 지연, 이후 200 (Worker 중단 검증)
 //   POST /<provider>/redirect  302 (리다이렉트 미추적 검증)
 //   GET  /requests          지금까지 받은 요청 목록(JSON, 헤더 포함)
-import { createServer } from 'node:http';
+import { createServer, type IncomingHttpHeaders, type OutgoingHttpHeaders } from 'node:http';
+import type { SinkRequest } from './harness.ts';
 
-const received = [];
+const received: (Omit<SinkRequest, 'path' | 'headers'> & {
+  path?: string;
+  headers: IncomingHttpHeaders;
+})[] = [];
 
 createServer((request, response) => {
   if (request.method === 'GET' && request.url === '/requests') {
@@ -35,7 +39,7 @@ createServer((request, response) => {
     });
 
     const [, mode, argument] = request.url?.split('/').filter(Boolean) ?? [];
-    const reply = (status, headers = {}, body = 'ok') => {
+    const reply = (status: number, headers: OutgoingHttpHeaders = {}, body = 'ok') => {
       response.writeHead(status, headers);
       response.end(body);
     };

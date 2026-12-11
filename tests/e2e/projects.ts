@@ -1,13 +1,28 @@
-// 프로젝트 이름 변경·삭제 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// 프로젝트 이름 변경·삭제 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
+import type { Body, Harness } from './harness.ts';
 
-export async function projectScenarios(h) {
+export async function projectScenarios(
+  h: Pick<
+    Harness,
+    | 'call'
+    | 'check'
+    | 'prisma'
+    | 'request'
+    | 'sink'
+    | 'sinkRequests'
+    | 'slackQueue'
+    | 'startWorker'
+    | 'until'
+  >,
+) {
   await h.startWorker();
-  const create = (name) => h.call('/v1/projects', { body: { name } });
-  const rename = (id, name, headers) =>
+  const create = (name: string) => h.call('/v1/projects', { body: { name } });
+  const rename = (id: string, name: string, headers?: Record<string, string>) =>
     h.request(`/v1/projects/${id}`, { method: 'PATCH', body: { name }, headers });
-  const remove = (id, headers) => h.request(`/v1/projects/${id}`, { method: 'DELETE', headers });
-  const listed = async () => (await h.call('/v1/projects')).data.map((project) => project.id);
+  const remove = (id: string, headers?: Record<string, string>) =>
+    h.request(`/v1/projects/${id}`, { method: 'DELETE', headers });
+  const listed = async () => (await h.call('/v1/projects')).data.map((project: Body) => project.id);
 
   const project = await create('removable');
   await create('taken');

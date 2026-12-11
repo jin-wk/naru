@@ -1,9 +1,15 @@
-// 템플릿 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// 템플릿 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
+import type { Body, Harness } from './harness.ts';
 
-export async function templateScenarios(h) {
+export async function templateScenarios(
+  h: Pick<
+    Harness,
+    'call' | 'check' | 'request' | 'sink' | 'sinkRequests' | 'startWorker' | 'stop' | 'until'
+  >,
+) {
   const worker = await h.startWorker();
-  const setup = async (name) => {
+  const setup = async (name: string) => {
     const project = await h.call('/v1/projects', { body: { name } });
     const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name } })).key;
     const channel = await h.call('/v1/channels', {
@@ -19,7 +25,7 @@ export async function templateScenarios(h) {
   };
   const main = await setup('tpl');
   const other = await setup('tpl-other');
-  const create = (projectId, body) =>
+  const create = (projectId: string, body: object) =>
     h.call('/v1/templates', { body: { projectId, name: 'order', ...body } });
 
   const template = await create(main.project.id, {
@@ -29,7 +35,7 @@ export async function templateScenarios(h) {
   assert.deepEqual([template.variables, template.version], [['name', 'order'], 1]);
   const foreign = await create(other.project.id, { body: 'x' });
 
-  const viaKey = (body, key) =>
+  const viaKey = (body: object, key?: string) =>
     h.request('/v1/messages', {
       token: main.key,
       body: { targets: [{ channelId: main.channelId }], ...body },
@@ -42,7 +48,7 @@ export async function templateScenarios(h) {
   assert.equal(missing.status, 422);
   assert.equal(missing.body.error.code, 'TEMPLATE_VARIABLES_MISSING');
   assert.deepEqual(
-    missing.body.error.details.map((detail) => detail.path[1]),
+    missing.body.error.details.map((detail: Body) => detail.path[1]),
     ['name', 'order'],
   );
   const sent = await viaKey({ templateId: template.id, variables }, 'tpl-1');

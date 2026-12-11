@@ -23,7 +23,7 @@
 
 ## 기본 발송 검증
 
-Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 처음부터 끝까지의 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`tests/e2e/api-server.mjs`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
+Provider 대신 로컬 HTTP sink(`tests/e2e/sink.ts`)를 사용해 처음부터 끝까지의 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`tests/e2e/api-server.ts`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
 
 | 시나리오 | 결과 |
 |---|---|
@@ -100,7 +100,7 @@ const valid =
 
 ### 장애 주입 검증
 
-`pnpm e2e`(빌드 포함)로 재현합니다. 전용 DB(`naru_e2e`)와 Valkey DB 1을 쓰며 준비 방법은 `tests/e2e/reliability.mjs` 상단에 있습니다.
+`pnpm e2e`(빌드 포함)로 재현합니다. 전용 DB(`naru_e2e`)와 Valkey DB 1을 쓰며 준비 방법은 `tests/e2e/reliability.ts` 상단에 있습니다.
 
 | 시나리오 | 결과 |
 |---|---|

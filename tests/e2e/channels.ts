@@ -1,23 +1,38 @@
-// 채널 수정·삭제 시나리오. reliability.mjs가 만든 실행 환경(h)을 받아 쓴다.
+// 채널 수정·삭제 시나리오. reliability.ts가 만든 실행 환경(h)을 받아 쓴다.
 import assert from 'node:assert/strict';
+import type { Body, Harness } from './harness.ts';
 
-export async function channelScenarios(h) {
+export async function channelScenarios(
+  h: Pick<
+    Harness,
+    | 'call'
+    | 'check'
+    | 'request'
+    | 'sink'
+    | 'sinkRequests'
+    | 'slackQueue'
+    | 'startWorker'
+    | 'stop'
+    | 'until'
+  >,
+) {
   const worker = await h.startWorker();
   const project = await h.call('/v1/projects', { body: { name: 'channels' } });
   const key = (await h.call(`/v1/projects/${project.id}/api-keys`, { body: { name: 'c' } })).key;
-  const hook = (path) => ({ webhookUrl: h.sink + path });
+  const hook = (path: string) => ({ webhookUrl: h.sink + path });
 
-  const create = (name, path) =>
+  const create = (name: string, path: string) =>
     h.call('/v1/channels', {
       body: { projectId: project.id, type: 'SLACK', name, credentials: hook(path) },
     });
-  const patch = (id, body, headers) =>
+  const patch = (id: string, body: unknown, headers?: Record<string, string>) =>
     h.request(`/v1/channels/${id}`, { method: 'PATCH', body, headers });
-  const remove = (id, headers) => h.request(`/v1/channels/${id}`, { method: 'DELETE', headers });
-  const send = (channelId) =>
+  const remove = (id: string, headers?: Record<string, string>) =>
+    h.request(`/v1/channels/${id}`, { method: 'DELETE', headers });
+  const send = (channelId: string) =>
     h.call('/v1/messages', { token: key, body: { text: 'c', targets: [{ channelId }] } });
-  const read = (id) => h.call(`/v1/messages/${id}`, { token: key });
-  const settled = (id) =>
+  const read = (id: string) => h.call(`/v1/messages/${id}`, { token: key });
+  const settled = (id: string) =>
     h.until(`message ${id}`, async () => {
       const message = await read(id);
 
@@ -69,7 +84,7 @@ export async function channelScenarios(h) {
   assert.equal((await remove(first.id)).status, 404);
   const list = await h.call(`/v1/channels?projectId=${project.id}`);
   assert.deepEqual(
-    list.data.map((channel) => channel.name),
+    list.data.map((channel: Body) => channel.name),
     ['other'],
   );
   const rejected = await h.request('/v1/messages', {
