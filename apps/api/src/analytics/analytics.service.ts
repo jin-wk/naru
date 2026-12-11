@@ -16,14 +16,6 @@ const GROUPS: Record<DeliveryStatus | 'SCHEDULED', keyof DeliveryCounts> = {
   CANCELED: 'canceled',
 };
 
-const emptyCounts = (): DeliveryCounts => ({
-  succeeded: 0,
-  failed: 0,
-  inProgress: 0,
-  scheduled: 0,
-  canceled: 0,
-});
-
 interface Row {
   bucket: number;
   channelId: string;
@@ -186,3 +178,11 @@ function acceptedBetween(organizationId: string, projectId: string, from: number
     AND m.created_at >= to_timestamp(${from}::bigint) AT TIME ZONE 'UTC'
     AND m.created_at < to_timestamp(${to}::bigint) AT TIME ZONE 'UTC'`;
 }
+
+const emptyCounts = (): DeliveryCounts => ({
+  succeeded: 0,
+  failed: 0,
+  inProgress: 0,
+  scheduled: 0,
+  canceled: 0,
+});

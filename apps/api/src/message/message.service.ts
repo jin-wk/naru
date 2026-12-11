@@ -69,10 +69,6 @@ interface MessageContent {
   body: string;
 }
 
-export function unprocessable(code: ErrorCode, message: string, details?: unknown): AppException {
-  return new AppException(code, message, HttpStatus.UNPROCESSABLE_ENTITY, details);
-}
-
 const DAY_MS = 24 * 60 * 60_000;
 
 const STATES = {
@@ -80,75 +76,6 @@ const STATES = {
   failed: ['FAILED', 'PARTIALLY_FAILED'],
   in_progress: ['PENDING', 'PROCESSING'],
 } satisfies Record<string, MessageStatus[]>;
-
-/** 예약 시각이 아직 오지 않은 메시지. 상태는 PENDING이지만 진행 중으로 세지 않는다. */
-const waitingForSchedule = (now: Date): Prisma.MessageWhereInput => ({
-  status: 'PENDING',
-  scheduledAt: { gt: now },
-});
-
-function stateFilter(state: NonNullable<ListMessagesQuery['state']>): Prisma.MessageWhereInput {
-  const now = new Date();
-
-  if (state === 'scheduled') {
-    return waitingForSchedule(now);
-  }
-
-  // NOT으로 쓰면 scheduledAt이 NULL인 행이 SQL의 NULL 비교로 함께 빠진다.
-  if (state === 'in_progress') {
-    return {
-      status: { in: STATES.in_progress },
-      OR: [{ scheduledAt: null }, { scheduledAt: { lte: now } }],
-    };
-  }
-
-  return { status: { in: STATES[state] } };
-}
-
-function messageFilters(
-  { state, channelId, q, batchId, excludeBatch }: ListMessagesQuery,
-  cursor: { id: string; createdAt: Date } | null,
-): Prisma.MessageWhereInput[] {
-  const filters: Prisma.MessageWhereInput[] = [];
-
-  if (batchId) {
-    filters.push({ batchId });
-  } else if (excludeBatch) {
-    filters.push({ batchId: null });
-  }
-
-  if (state) {
-    filters.push(stateFilter(state));
-  }
-
-  if (channelId) {
-    filters.push({ deliveries: { some: { channelId } } });
-  }
-
-  if (q) {
-    const contains = { contains: q, mode: 'insensitive' as const };
-
-    filters.push({
-      OR: [
-        { id: q },
-        { subject: contains },
-        { body: contains },
-        { deliveries: { some: { recipient: contains } } },
-      ],
-    });
-  }
-
-  if (cursor) {
-    filters.push({
-      OR: [
-        { createdAt: { lt: cursor.createdAt } },
-        { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-      ],
-    });
-  }
-
-  return filters;
-}
 
 @Injectable()
 export class MessageService {
@@ -531,4 +458,77 @@ export function parseSchedule(value: string | undefined): Date | undefined {
   }
 
   return scheduledAt;
+}
+
+export function unprocessable(code: ErrorCode, message: string, details?: unknown): AppException {
+  return new AppException(code, message, HttpStatus.UNPROCESSABLE_ENTITY, details);
+}
+
+/** 예약 시각이 아직 오지 않은 메시지. 상태는 PENDING이지만 진행 중으로 세지 않는다. */
+const waitingForSchedule = (now: Date): Prisma.MessageWhereInput => ({
+  status: 'PENDING',
+  scheduledAt: { gt: now },
+});
+
+function stateFilter(state: NonNullable<ListMessagesQuery['state']>): Prisma.MessageWhereInput {
+  const now = new Date();
+
+  if (state === 'scheduled') {
+    return waitingForSchedule(now);
+  }
+
+  // NOT으로 쓰면 scheduledAt이 NULL인 행이 SQL의 NULL 비교로 함께 빠진다.
+  if (state === 'in_progress') {
+    return {
+      status: { in: STATES.in_progress },
+      OR: [{ scheduledAt: null }, { scheduledAt: { lte: now } }],
+    };
+  }
+
+  return { status: { in: STATES[state] } };
+}
+
+function messageFilters(
+  { state, channelId, q, batchId, excludeBatch }: ListMessagesQuery,
+  cursor: { id: string; createdAt: Date } | null,
+): Prisma.MessageWhereInput[] {
+  const filters: Prisma.MessageWhereInput[] = [];
+
+  if (batchId) {
+    filters.push({ batchId });
+  } else if (excludeBatch) {
+    filters.push({ batchId: null });
+  }
+
+  if (state) {
+    filters.push(stateFilter(state));
+  }
+
+  if (channelId) {
+    filters.push({ deliveries: { some: { channelId } } });
+  }
+
+  if (q) {
+    const contains = { contains: q, mode: 'insensitive' as const };
+
+    filters.push({
+      OR: [
+        { id: q },
+        { subject: contains },
+        { body: contains },
+        { deliveries: { some: { recipient: contains } } },
+      ],
+    });
+  }
+
+  if (cursor) {
+    filters.push({
+      OR: [
+        { createdAt: { lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+      ],
+    });
+  }
+
+  return filters;
 }

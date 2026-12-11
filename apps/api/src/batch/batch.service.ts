@@ -18,11 +18,19 @@ import { claimKey, findReplay, isUniqueViolation } from '../message/idempotency.
 import { type MessageScope, parseSchedule, unprocessable } from '../message/message.service.js';
 import { UsageService } from '../usage/usage.service.js';
 
-/** 접수할 수 없는 이유를 기존 응답 모양(400 형식 오류, 422 상태 오류)으로 바꾼다. */
-function toException({ code, message, details }: BatchProblem): AppException {
-  return code === 'VALIDATION'
-    ? AppException.validation(message, details)
-    : unprocessable(code as ErrorCode, message, details);
+type Counts = Partial<Record<string, number>>;
+
+interface BatchRow {
+  id: string;
+  subject: string | null;
+  body: string;
+  channelId: string;
+  templateId: string | null;
+  scheduledAt: Date | null;
+  total: number;
+  expandedCount: number;
+  canceledAt: Date | null;
+  createdAt: Date;
 }
 
 @Injectable()
@@ -202,21 +210,6 @@ export class BatchService {
   }
 }
 
-type Counts = Partial<Record<string, number>>;
-
-interface BatchRow {
-  id: string;
-  subject: string | null;
-  body: string;
-  channelId: string;
-  templateId: string | null;
-  scheduledAt: Date | null;
-  total: number;
-  expandedCount: number;
-  canceledAt: Date | null;
-  createdAt: Date;
-}
-
 /** 목록처럼 받는 사람 전체를 내려주지 않는다. 상태는 저장하지 않고 읽을 때 계산한다. */
 function toView(batch: BatchRow, counts: Counts) {
   const messages = {
@@ -255,4 +248,11 @@ function statusOf(batch: BatchRow, messages: { pending: number; failed: number }
   }
 
   return messages.failed > 0 ? 'COMPLETED_WITH_FAILURES' : 'COMPLETED';
+}
+
+/** 접수할 수 없는 이유를 기존 응답 모양(400 형식 오류, 422 상태 오류)으로 바꾼다. */
+function toException({ code, message, details }: BatchProblem): AppException {
+  return code === 'VALIDATION'
+    ? AppException.validation(message, details)
+    : unprocessable(code as ErrorCode, message, details);
 }

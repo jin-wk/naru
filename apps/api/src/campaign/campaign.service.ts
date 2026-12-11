@@ -20,51 +20,6 @@ import { type MessageScope, unprocessable } from '../message/message.service.js'
 
 type Recipient = { to: string; variables?: Record<string, string> };
 
-/** 주소가 있는 받는 사람만. 주소가 빈 항목은 "받는 사람 없이 채널로 1건"을 저장하는 자리표시자다. */
-const addressed = (recipients: unknown): Recipient[] =>
-  (recipients as Recipient[]).filter((recipient) => recipient.to !== '');
-
-/** 접수할 수 없는 이유를 대량 발송과 같은 응답 모양(400 형식 오류, 422 상태 오류)으로 바꾼다. */
-function toException({ code, message, details }: BatchProblem): AppException {
-  return code === 'VALIDATION'
-    ? AppException.validation(message, details)
-    : unprocessable(code as ErrorCode, message, details);
-}
-
-function scheduleOf(input: CreateCampaignInput | Campaign): Schedule {
-  return {
-    frequency: input.frequency,
-    time: input.time,
-    timezone: input.timezone,
-    weekdays: input.weekdays ?? undefined,
-    dayOfMonth: input.dayOfMonth ?? undefined,
-  };
-}
-
-/** 저장할 필드. 사용하지 않는 일정 값은 비워서 이전 주기의 값이 남지 않게 한다. */
-function toData(
-  input: CreateCampaignInput,
-  recipients: Recipient[],
-): Omit<Prisma.CampaignUncheckedCreateInput, 'organizationId' | 'projectId'> {
-  return {
-    name: input.name,
-    channelId: input.channelId,
-    templateId: input.templateId ?? null,
-    subject: input.subject ?? null,
-    text: input.text ?? null,
-    variables: (input.variables ?? undefined) as Prisma.InputJsonValue | undefined,
-    // 접수 검사가 정한 받는 사람. 없으면 채널로 가는 1건(빈 주소)이라 실행할 때도 같은 규칙으로 처리된다.
-    recipients: recipients as Prisma.InputJsonValue,
-    metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
-    frequency: input.frequency,
-    time: input.time,
-    timezone: input.timezone,
-    weekdays: input.frequency === 'WEEKLY' ? [...new Set(input.weekdays ?? [])].sort() : [],
-    dayOfMonth: input.frequency === 'MONTHLY' ? (input.dayOfMonth ?? null) : null,
-    enabled: input.enabled,
-  };
-}
-
 @Injectable()
 export class CampaignService {
   constructor(private readonly prisma: PrismaService) {}
@@ -276,5 +231,50 @@ function runView(run: CampaignRun) {
     detail: run.detail,
     batchId: run.batchId,
     createdAt: run.createdAt,
+  };
+}
+
+/** 주소가 있는 받는 사람만. 주소가 빈 항목은 "받는 사람 없이 채널로 1건"을 저장하는 자리표시자다. */
+const addressed = (recipients: unknown): Recipient[] =>
+  (recipients as Recipient[]).filter((recipient) => recipient.to !== '');
+
+/** 접수할 수 없는 이유를 대량 발송과 같은 응답 모양(400 형식 오류, 422 상태 오류)으로 바꾼다. */
+function toException({ code, message, details }: BatchProblem): AppException {
+  return code === 'VALIDATION'
+    ? AppException.validation(message, details)
+    : unprocessable(code as ErrorCode, message, details);
+}
+
+function scheduleOf(input: CreateCampaignInput | Campaign): Schedule {
+  return {
+    frequency: input.frequency,
+    time: input.time,
+    timezone: input.timezone,
+    weekdays: input.weekdays ?? undefined,
+    dayOfMonth: input.dayOfMonth ?? undefined,
+  };
+}
+
+/** 저장할 필드. 사용하지 않는 일정 값은 비워서 이전 주기의 값이 남지 않게 한다. */
+function toData(
+  input: CreateCampaignInput,
+  recipients: Recipient[],
+): Omit<Prisma.CampaignUncheckedCreateInput, 'organizationId' | 'projectId'> {
+  return {
+    name: input.name,
+    channelId: input.channelId,
+    templateId: input.templateId ?? null,
+    subject: input.subject ?? null,
+    text: input.text ?? null,
+    variables: (input.variables ?? undefined) as Prisma.InputJsonValue | undefined,
+    // 접수 검사가 정한 받는 사람. 없으면 채널로 가는 1건(빈 주소)이라 실행할 때도 같은 규칙으로 처리된다.
+    recipients: recipients as Prisma.InputJsonValue,
+    metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+    frequency: input.frequency,
+    time: input.time,
+    timezone: input.timezone,
+    weekdays: input.frequency === 'WEEKLY' ? [...new Set(input.weekdays ?? [])].sort() : [],
+    dayOfMonth: input.frequency === 'MONTHLY' ? (input.dayOfMonth ?? null) : null,
+    enabled: input.enabled,
   };
 }
