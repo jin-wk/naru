@@ -1,156 +1,9 @@
-# Naru 구현 노트
+# 구현 노트
 
-> 프로젝트 소개는 [README](../README.md)에 있습니다. 이 문서는 단계별 구현 내용, 한계, 장애 주입 검증 결과를 자세히 적은 기록입니다.
+기능별로 어떻게 동작하는지, 무엇을 확인했고 어떤 한계가 있는지 적은 기록입니다.
+소개와 실행 방법은 [README](../README.md), 구조는 [아키텍처](01-architecture.md)에 있습니다.
 
-Email, Slack, Discord, Telegram을 하나의 API로 묶는 **B2B Notification Gateway SaaS**입니다.
-개발자는 REST API로 메시지를 보내고, 비즈니스 사용자는 웹 대시보드에서 채널·템플릿·발송 내역을 관리합니다.
-
-> **진행 상태**: Phase 1(Foundation), Phase 2(Messaging Core) 완료. Phase 3(Reliability) 완료. Phase 4(Dashboard) 진행 중.
-> 이 README는 구현된 것과 설계만 된 것을 구분해서 적습니다. 아래 표기를 참고하세요.
-> ✅ 구현·검증됨 · 📐 설계 완료, 구현 예정
-
-## 이 프로젝트에서 다루는 문제
-
-알림 발송은 단순해 보이지만, 외부 Provider(Resend, Slack 등)는 언제든 실패하고 느려지고 중복될 수 있습니다.
-이 프로젝트의 중심은 기능 수가 아니라 **"실패해도 메시지가 유실되거나 중복 발송되지 않게 하는 설계"** 입니다.
-
-| 문제 | 설계 |
-|---|---|
-| DB에는 저장됐는데 큐 등록 전에 서버가 죽는다 | **Transactional Outbox**: 메시지 저장과 같은 트랜잭션에 이벤트를 기록하고, Worker의 Dispatcher가 큐에 등록 ✅ |
-| Valkey(큐)가 비워지거나 Worker가 죽는다 | PostgreSQL을 진실 원천으로 두고 **Reconciler**가 DB와 큐 상태를 주기적으로 대조·복구 ✅ |
-| 클라이언트가 요청을 재시도한다 | `Idempotency-Key` + 요청 해시 비교, 같은 키에 다른 요청이면 409 ✅ |
-| Provider가 일시 장애/429를 반환한다 | 지수 백오프 + jitter 재시도, Provider 큐별 Rate Limit·Timeout·채널별 Circuit Breaker ✅ |
-| 여러 Worker가 같은 작업을 잡는다 | 조건부 UPDATE(`→ SENDING`)로 상태 전이를 원자화 ✅ |
-| Exactly-once는 불가능하다 | at-least-once를 전제로, Provider idempotency key(`deliveryId`)를 지원하는 곳은 전달해 중복 최소화 ✅ |
-
-## 아키텍처
-
-```mermaid
-flowchart LR
-  Client[SDK / REST client] -->|API Key| API
-  Web[Web Dashboard<br/>React 19] -->|Clerk JWT| API
-  API[API<br/>NestJS] -->|"1 tx: Message + Delivery + OutboxEvent"| PG[(PostgreSQL)]
-  Worker[Worker<br/>NestJS standalone] -->|poll outbox| PG
-  Worker -->|enqueue| Q[(Valkey<br/>BullMQ)]
-  Q --> Worker
-  Worker -->|Provider Adapter| P[Resend · Slack · Discord · Telegram]
-  Worker -->|attempts, status| PG
-  Worker -->|signed webhook| Customer[Customer endpoint]
-```
-
-- **API**: 인증·권한·Rate Limit·저장만 담당. Provider를 호출하지 않고 큐에 직접 넣지도 않습니다.
-- **Worker**: Outbox → BullMQ 등록, 발송, 재시도, Webhook 전달을 담당하는 유일한 실행 주체입니다.
-- API와 Worker는 **Modular Monolith**로 같은 도메인 코드를 공유하되, 독립적으로 실행·배포됩니다.
-- 외부 Provider 호출은 **DB 트랜잭션 밖에서만** 실행합니다.
-
-### 발송 흐름 ✅
-1. 클라이언트가 `POST /v1/messages` 요청
-2. API Key, 권한, Rate Limit 검증
-3. **한 트랜잭션**으로 Message / Delivery / OutboxEvent 저장
-4. Outbox Dispatcher가 `FOR UPDATE SKIP LOCKED`로 미처리 이벤트를 조회
-5. BullMQ에 작업 등록 (`jobId` 고정으로 중복 등록 방지)
-6. Worker가 Provider Adapter로 발송, 시도마다 DeliveryAttempt 기록
-7. 결과에 따라 상태 전이, 필요 시 고객 Webhook 전달
-
-### Delivery 상태 전이 ✅
-```
-PENDING → QUEUED → SENDING → SENT → (DELIVERED)
-                      │  └─ 일시 실패 → RETRY_WAIT → QUEUED
-                      └──── 영구 실패/재시도 소진 → FAILED ──(수동 재시도)→ PENDING
-          (발송 전) 취소 → CANCELED
-```
-Message 상태는 Delivery들로부터 파생합니다(COMPLETED / PARTIALLY_FAILED 등). 발송 이력은 덮어쓰지 않고 DeliveryAttempt에 append-only로 쌓습니다.
-
-## 데이터 모델 ✅
-
-`Organization` 단위로 데이터를 격리하고, 모든 테이블이 `organizationId`를 직접 보유합니다.
-Prisma 스키마와 초기 마이그레이션이 적용되어 있고 13개 도메인 테이블을 만듭니다.
-
-```mermaid
-erDiagram
-  Organization ||--o{ Project : owns
-  Organization ||--o{ OrganizationMember : has
-  Project ||--o{ ApiKey : has
-  Project ||--o{ Channel : has
-  Project ||--o{ Template : has
-  Project ||--o{ Message : has
-  Message ||--o{ Delivery : "1..N"
-  Channel ||--o{ Delivery : "sends via"
-  Delivery ||--o{ DeliveryAttempt : "append-only"
-  Project ||--o{ WebhookEndpoint : has
-  WebhookEndpoint ||--o{ WebhookEvent : has
-```
-
-보안 원칙
-- API Key는 원문을 저장하지 않고 SHA-256 해시만 저장합니다. 비교는 timing-safe로 수행합니다.
-- Provider 자격 증명은 AES-256-GCM으로 암호화해 저장하고 `keyVersion`으로 키 회전을 지원합니다.
-- 큐 payload에는 `deliveryId`만 담고 본문·자격 증명은 담지 않습니다. Valkey에는 민감 정보가 남지 않습니다.
-
-## Provider Adapter ✅
-
-Provider 추가가 발송 로직 수정으로 이어지지 않도록 단일 인터페이스로 격리합니다.
-
-```ts
-interface MessageProvider {
-  send(input: SendMessageInput): Promise<SendMessageResult>;
-}
-
-type SendMessageResult =
-  | { ok: true; providerMessageId?: string }
-  | { ok: false; retryable: boolean; code: string; message: string; retryAfterMs?: number };
-```
-
-- 어댑터는 예외 대신 `retryable` 여부가 담긴 결과 타입을 반환하고, Worker는 분기만 합니다.
-- 새 Provider는 어댑터 파일과 레지스트리 등록만으로 추가됩니다. Email(Resend), Slack, Discord, Telegram 어댑터가 `packages/providers`에 구현되어 있고, SDK 없이 `fetch`만 사용합니다.
-- 실패 분류: 5xx·429·네트워크·타임아웃은 재시도 가능, 그 외 4xx는 영구 실패입니다. Slack Web API처럼 HTTP 200에 `ok:false`로 실패를 알리는 경우도 본문의 오류 코드로 분류합니다.
-- 사용자가 등록하는 웹훅 URL은 기본적으로 Slack/Discord 공식 호스트(HTTPS)만 허용해 SSRF를 완화합니다.
-
-## 기술 스택과 선택 이유
-
-| 영역 | 선택 | 이유 / 트레이드오프 |
-|---|---|---|
-| Backend | NestJS 12, TypeScript(strict) | 모듈·DI로 도메인 경계를 강제. API는 Express 없이 `@nestjs/platform-node`의 `NodeAdapter`(`node:http`) 사용 |
-| DB | PostgreSQL, Prisma 7 | 트랜잭션 Outbox에 적합. 타입 안전한 쿼리와 마이그레이션 |
-| Queue | BullMQ + Valkey | 지연·재시도·동시성 내장. Valkey는 유실될 수 있으므로 영구 데이터는 PostgreSQL에만 저장 |
-| Auth | Clerk | 인증 구현 비용 절감. 벤더 종속을 줄이려 Organization은 자체 테이블을 원천으로 두고 Clerk ID는 매핑만 |
-| Frontend | React 19, TanStack Router/Query, Rsbuild | 라우팅·서버 상태를 라이브러리에 위임 |
-| Tooling | pnpm, Turborepo, Biome | 모노레포 빌드 캐시, 린트·포맷 단일화 |
-| Local infra | Kiri(Docker 호환 런타임) + Compose | Valkey, PostgreSQL을 로컬에서 실행 |
-
-의도적으로 하지 않은 것: 별도 `domain` 패키지나 Repository 계층, 이벤트 소싱, 마이크로서비스 분리. 초기에는 불필요한 복잡도라고 판단했습니다.
-
-### 버전 선택 기록
-- **전체 ESM**: NestJS 12가 ESM 전용이라 `apps/api`, `apps/worker`뿐 아니라 `packages/*`도 ESM(`NodeNext`, `.js` 확장자 import)으로 통일했습니다. CJS 호환 문제(예: ioredis 기본 export)를 줄이고, 이후 web이 공용 패키지를 그대로 import할 수 있게 하기 위함입니다. Prisma 클라이언트도 `moduleFormat = "esm"`로 생성합니다.
-- **Prisma 7.10.1**(안정판). npm `latest` 태그가 8.0 릴리스 후보였기 때문에 선택하지 않았습니다. 연결 URL은 `prisma.config.ts`에서 관리하고 런타임은 `@prisma/adapter-pg`를 사용합니다.
-- **TypeScript 6**. 7.0은 Nest CLI가 요구하는 컴파일러 API를 제공하지 않습니다.
-
-## 저장소 구조
-
-```text
-apps/
-  api/        NestJS HTTP API — 인증(Clerk, API Key), 프로젝트·API Key·채널·메시지, Outbox 기록
-  worker/     NestJS standalone — Outbox Dispatcher, Provider별 BullMQ 컨슈머, 발송·이력 기록
-  web/        React 19 + TanStack Router/Query + Rsbuild + Tailwind CSS 대시보드
-packages/
-  database/   Prisma 스키마·마이그레이션, 클라이언트 팩토리
-  contracts/  zod 요청 스키마, 에러 코드, 큐·잡 타입
-  providers/    MessageProvider 인터페이스 + Email/Slack/Discord/Telegram 어댑터
-  shared/     AES-256-GCM 암호화, 상태 전이·Message 상태 파생, 환경 변수 로더
-tests/
-  unit/       패키지별 단위 테스트
-  e2e/        장애 주입 E2E, 테스트용 API 서버와 HTTP sink
-```
-
-## 현재 구현된 것 (Phase 1)
-
-- ✅ pnpm + Turborepo 모노레포, Biome, TypeScript strict
-- ✅ NestJS API: `/health`, Clerk JWT 검증 가드(키 미설정 시 부팅은 허용하고 보호 경로만 503), CORS
-- ✅ NestJS Worker: Valkey 연결 + BullMQ 큐/워커, 연결 검증용 `ping` 잡 처리, health 엔드포인트
-- ✅ React 앱: Clerk 로그인 → API에 세션 토큰을 실어 호출(로그인·토큰 검증 흐름 확인), API health 표시
-- ✅ Prisma 스키마 13개 모델 + 초기 마이그레이션, 로컬 PostgreSQL/Valkey Compose
-- ✅ 빌드(7/7)·타입 검사(9/9)·린트 통과, API/Worker/Web 로컬 기동 확인
-
-## 현재 구현된 것 (Phase 2)
+## 인증과 엔드포인트
 
 | 영역 | 내용 |
 |---|---|
@@ -165,12 +18,10 @@ tests/
 
 | 인증 | 엔드포인트 |
 |---|---|
-| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/projects/:projectId/messages`(발송·조회·재시도·예약 취소), `/v1/templates`, `GET /v1/analytics/usage`, `/v1/webhooks`(아래 Phase 3) |
-| API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry`, `POST /v1/messages/:id/cancel` |
+| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/projects/:projectId/messages`(발송·조회·재시도·예약 취소), `/v1/templates`, `GET /v1/analytics/usage`, `/v1/webhooks`, `/v1/projects/:projectId/batches`, `/v1/projects/:projectId/campaigns` |
+| API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry`, `POST /v1/messages/:id/cancel`, `/v1/batches`(대량 발송), `GET /v1/usage` |
 
-Phase 2 시점의 한계(재시도와 Reconciler는 아래 Phase 3에서 해결): 재시도가 없어 재시도 가능한 실패도 `FAILED`로 기록하고 분류(`FAILED_RETRYABLE`)만 남깁니다. `SENDING`에서 Worker가 죽은 Delivery를 복구하는 Reconciler, Idempotency-Key, Provider Rate Limit, Circuit Breaker도 Phase 2에는 없었습니다.
-
-### 검증 방법과 결과
+## 기본 발송 검증
 
 Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`tests/e2e/api-server.mjs`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
 
@@ -178,7 +29,7 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 |---|---|
 | Slack + Discord 모두 성공 | Delivery 2건 `SENT`, Message `COMPLETED` |
 | Provider 400 | `FAILED_PERMANENT`, Message `FAILED` |
-| 한쪽만 500 | Message `PARTIALLY_FAILED`, 실패 쪽 `FAILED_RETRYABLE` |
+| 한쪽만 500 | 실패한 쪽만 재시도 대상(`FAILED_RETRYABLE`) |
 | 429 + Retry-After | `FAILED_RETRYABLE` |
 | 응답 지연 | 10초에서 중단, `TIMED_OUT` |
 | 이미 `SENT`인 Delivery의 작업을 강제로 다시 등록 | 발송 없음(sink 요청 수 불변), 시도 이력 1건 유지 |
@@ -187,14 +38,11 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
 
-단위 테스트(`pnpm test`): 암호화 왕복·변조 탐지, 상태 파생·전이, 4개 어댑터의 요청 형식과 실패 분류(local server 기반), 재시도 지연 계산, 요청 해시, Circuit Breaker 상태 전이, Webhook 서명·SSRF 방어, SDK의 재시도·Idempotency-Key 재사용·서명 검증. 총 81건.
+단위 테스트(`pnpm test`, 85건)는 암호화, 상태 전이, 어댑터의 요청 형식과 실패 분류, 재시도 간격, 요청 해시, Circuit Breaker, Webhook 서명과 SSRF 방어, 일정 계산, SDK를 확인합니다.
 
-**아직 검증하지 못한 것**
-- 실제 Resend, Slack, Discord, Telegram 서버에 대한 발송. 어댑터는 요청 형식과 실패 분류를 로컬 서버로만 확인했습니다.
-- Clerk 보호 엔드포인트(`/v1/projects` 등)의 실제 Clerk 토큰 경로. Clerk 가드는 Phase 1에서 로그인과 `/v1/me`로 확인했고, 이번 E2E에서는 가짜 가드를 썼습니다.
-- Worker 다중 인스턴스 동시 실행은 Rate Limit 합산만 확인했습니다. Valkey 유실과 Worker 강제 종료는 아래 Phase 3의 장애 주입 검증에서 다룹니다.
+실제 서버 발송은 Email(Resend, SMTP)과 Slack만 확인했습니다. Discord와 Telegram은 로컬 서버로 요청 형식과 실패 분류만 확인했습니다. E2E는 Clerk 가드를 가짜로 바꿔 실행하므로 실제 Clerk 토큰 검증은 거치지 않습니다.
 
-## 현재 구현된 것 (Phase 3: 재시도·복구·Idempotency·발송 제어·Webhook)
+## 재시도, 복구, 발송 제어
 
 | 영역 | 내용 |
 |---|---|
@@ -278,7 +126,7 @@ const valid =
 | 삭제한 엔드포인트 / 다른 조직 | 대기 이벤트 폐기 / 404 |
 | 리다이렉트, 내부 주소 URL | 따라가지 않음 / 전송 시 차단, 등록 시 400 |
 
-## 현재 구현된 것 (Phase 4 진행 중: 대시보드·메시지·템플릿·통계)
+## 대시보드
 
 | 영역 | 내용 |
 |---|---|
@@ -294,9 +142,9 @@ const valid =
 | 목록 필터 | 상태, 채널, 검색어(ID·제목·본문·받는 사람) |
 | Webhook 화면 | 받을 주소 등록(서명 secret은 한 번만 표시)·삭제, 전달 이력, 실패한 이벤트 재전송, 서명 검증 예제. 수정과 테스트 전송은 아직 없음 |
 
-멤버 초대는 이후 단계로 미뤘습니다.
+멤버 초대 기능은 없습니다.
 
-## 현재 구현된 것 (Phase 5 진행 중: 예약 발송, SDK)
+## 예약 발송
 
 `POST /v1/messages`에 `scheduledAt`(ISO 8601, 시간대 포함)을 넣으면 그 시각에 보냅니다.
 
@@ -348,7 +196,7 @@ x-ratelimit-remaining: 0
 | 순서 | 인증 → 한도 → 본문 검증 → 저장. 거절된 요청은 아무것도 저장하지 않고 Idempotency 기록에도 남지 않아, 기다린 뒤 같은 Idempotency-Key로 다시 보내면 정상 처리된다 |
 | Valkey 장애 | 한도 확인을 건너뛰고 요청을 받는다(fail-open). 경고 로그는 10초에 한 번만 남긴다. API는 Valkey 없이도 뜬다 |
 
-한계: 요청 수를 세고 `targets`의 수는 세지 않아, 한 요청이 최대 50개 Delivery를 만들 수 있습니다. 조직 단위 한도와 월 사용량 제한은 아직 없어서, 한 조직이 API Key를 여러 개 만들면 그만큼 더 보낼 수 있습니다(사용량 제한 항목에서 다룹니다). 대시보드(Clerk)에서 보내는 `/v1/projects/:projectId/messages`는 한도를 걸지 않았습니다.
+한계: 요청 수를 세고 `targets`의 수는 세지 않아, 한 요청이 최대 50개 Delivery를 만들 수 있습니다. 요청 한도는 API Key별이라 한 조직이 Key를 여러 개 만들면 그만큼 더 요청할 수 있고, 전체 발송량은 [월 발송 상한](#월-발송-상한)이 제한합니다. 대시보드(Clerk)에서 보내는 `/v1/projects/:projectId/messages`는 한도를 걸지 않았습니다.
 
 SDK는 429의 `Retry-After`만큼 기다린 뒤 다시 보냅니다. `Retry-After`는 정수 초라서 실제 대기보다 길 수 있습니다(예: 50ms면 충분해도 1초).
 
@@ -375,7 +223,6 @@ HTTP/1.1 403 Forbidden
 - 같은 조직의 접수는 사용량 행에서 짧게 순서대로 처리됩니다. 한 조직의 초당 접수량이 매우 높아지면 이 행이 병목입니다.
 - 예약을 다음 달 시각으로 잡아도 접수한 달에 셉니다.
 - 발송이 최종 실패해도 돌려주지 않습니다(접수 기준).
-- 대시보드의 사용량 표시는 아직 없습니다.
 
 ## 대량 발송 (`POST /v1/batches`)
 
@@ -419,16 +266,15 @@ POST /v1/batches
 | 월 상한 | 받는 사람 수만큼 전부 예약되거나 아무것도 안 된다. 모자라면 `SKIPPED / USAGE_LIMIT_EXCEEDED`로 기록하고 스케줄은 이어진다. **건너뛴 실행은 상한이 채워져도 다시 보내지 않고**, 다음 예정 시각에 정상 동작한다 |
 | 채널·템플릿 | 실행할 때 다시 검사한다. 채널이 꺼졌거나 템플릿 변수가 모자라면 그 실행만 `FAILED`(사유 포함)이고 스케줄은 이어진다 |
 | 수정 | 다음 실행부터 반영된다. 수정하면 다음 실행 시각을 지금 기준으로 다시 계산하고, 이미 만든 Batch는 그대로다. 중지(`enabled: false`)하면 `nextRunAt`을 비운다 |
-| 기록 | `GET .../campaigns/:id/runs`. 실행됨(`CREATED`, Batch 링크), 건너뜀(`SKIPPED`), 실패(`FAILED`)가 사유와 함께 남는다. 아침에 아무도 보지 않을 때의 실패를 알려면 이 기록을 봐야 한다 |
+| 기록 | `GET .../campaigns/:id/runs`. 실행됨(`CREATED`, Batch 링크), 건너뜀(`SKIPPED`), 실패(`FAILED`)가 사유와 함께 남는다. 실패는 `campaign.failed` Webhook으로도 받을 수 있다 |
 
 한계:
-- **실패를 알려 주지 않습니다.** 실행 기록에 남을 뿐 알림(Webhook 이벤트 등)은 아직 없습니다.
+- 실행이 아무것도 보내지 못하면 `campaign.failed` Webhook으로만 알립니다. 이메일이나 대시보드 알림은 없습니다.
 - 받는 사람이 캠페인 안에 저장되어 있어 목록을 바꾸려면 캠페인을 수정해야 합니다(연락처 목록 기능은 없음).
 - Worker는 10초(`CAMPAIGN_POLL_INTERVAL_MS`)마다 예정 시각을 확인합니다. 실행은 예정 시각보다 최대 그만큼 늦습니다.
 - 수정하거나 다시 시작하면 다음 실행 시각을 지금 기준으로 다시 계산하므로, 그때까지 처리되지 않은 예정 시각은 `MISSED` 기록 없이 사라집니다. 평소에는 Worker 확인 주기(약 10초) 안이지만, Worker가 꺼져 있던 동안에 수정하면 그 기간 전체가 해당합니다.
 - 캠페인을 삭제하면 실행 기록도 지워지고, 이미 만든 Batch는 남습니다.
 - Worker에도 `MONTHLY_DELIVERY_LIMIT` 기본값이 필요합니다. API와 같은 값으로 두세요(조직별 상한은 DB 값이라 둘 다 같습니다).
-- 대시보드 화면은 실제 Clerk 로그인 환경에서 눈으로 확인하지 못했습니다(타입 검사와 빌드, API e2e까지만 확인).
 
 ## SDK (`@naru/sdk`)
 
@@ -454,45 +300,16 @@ const detail = await naru.messages.get(message.id);
 | 오류 | API 오류는 `NaruError`(`status`, `code`, `details`, `requestId`), 응답을 못 받으면 `NaruConnectionError`(`timedOut`) |
 | Webhook 검증 | `@naru/sdk/webhook`의 `verifyWebhookSignature`, `parseWebhookEvent`. 본문 원문, 5분 허용 시각, 상수 시간 비교. Node.js 전용이라 클라이언트와 별도 경로로 나눴다 |
 
-한계: 응답 타입은 `packages/sdk`에 따로 있어 `apps/web/src/lib/types.ts`와 중복입니다. 채널·템플릿·Webhook 등록 API는 SDK에 아직 없고, 메시지만 다룹니다.
+한계: 응답 타입은 `packages/sdk`에 따로 있어 `apps/web/src/lib/types.ts`와 중복입니다. 채널·템플릿·캠페인·Webhook 등록은 SDK에 없고, 메시지와 대량 발송만 다룹니다.
 
-## 로드맵
+## 실행 설정
 
-| Phase | 내용 | 상태 |
-|---|---|---|
-| 1. Foundation | 모노레포, API/Worker/Web, Prisma, Valkey, BullMQ, Clerk, 로컬 인프라 | ✅ |
-| 2. Messaging Core | Organization/Project, API Key, Channel, Message/Delivery, Provider Adapter, Worker 발송, Transactional Outbox | ✅ |
-| 3. Reliability | 재시도/백오프·Reconciler·Idempotency·수동 재시도·Rate Limit·Circuit Breaker·Webhook | ✅ |
-| 4. Dashboard | 프로젝트·API Key·채널 관리·메시지 발송·이력·타임라인·템플릿·사용량 통계·Webhook 화면 | ✅ |
-| 5. Advanced | 예약 발송(완료), SDK(완료), API 요청 한도(완료), 대량 발송(완료), 캠페인(완료), 사용량 제한(완료), 과금 | 🚧 |
+API 문서(Swagger UI)는 `/docs`, OpenAPI JSON은 `/docs-json`에 있습니다. 요청 스키마는 `packages/contracts`의 zod 스키마에서 만듭니다. `NODE_ENV=production`에서는 꺼지며 `SWAGGER_ENABLED`로 바꿀 수 있습니다.
 
-Phase 3의 완료 기준은 "Valkey를 비우거나 Worker를 강제 종료해도 모든 Delivery가 종단 상태에 도달한다"이며, 장애 주입 테스트로 확인했습니다.
+API와 Worker는 루트의 `.env`를 읽고, 이미 설정된 환경 변수가 있으면 그 값을 우선합니다. 부팅할 때 `apps/*/src/config/env.ts`의 스키마로 검사해서 필수 값이 없으면 뜨지 않습니다. 웹에서는 `PUBLIC_`으로 시작하는 변수만 브라우저에 노출됩니다.
 
-## 로컬 실행
+## 버전 선택
 
-요구 사항: Node.js 22+, pnpm 10, Docker 호환 런타임(Kiri 또는 Docker), Clerk 개발 인스턴스
-
-```sh
-pnpm install
-cp .env.example .env        # Clerk 키를 채우고 ENCRYPTION_KEY는 `openssl rand -hex 32`로 생성한다
-pnpm infra:up               # Valkey + PostgreSQL(localhost:5433)
-pnpm db:migrate             # Prisma 마이그레이션
-pnpm dev                    # api(:3000) · worker(:3001) · web(:5173)
-```
-
-API 문서(Swagger UI)는 `http://localhost:3000/docs`, OpenAPI JSON은 `/docs-json`에서 볼 수 있습니다. 요청 스키마는 `packages/contracts`의 zod 스키마에서 생성됩니다. `NODE_ENV=production`에서는 꺼지며 `SWAGGER_ENABLED=true|false`로 바꿀 수 있습니다.
-
-| 명령 | 설명 |
-|---|---|
-| `pnpm build` / `pnpm typecheck` | 전체 빌드 / 타입 검사 |
-| `pnpm test` | 단위 테스트 (`node:test`) |
-| `pnpm e2e` | 빌드 후 장애 주입 E2E (전용 DB 준비 필요) |
-| `pnpm check` / `pnpm check:fix` | Biome 린트·포맷 검사 / 자동 수정 |
-| `pnpm infra:up` / `pnpm infra:down` | 로컬 인프라 시작 / 종료 |
-
-환경 변수는 `.env.example`을 참고하세요. API와 Worker는 `@nestjs/config`의 `ConfigModule`로 루트 `.env`를 읽고, 이미 설정된 환경 변수가 있으면 그 값을 우선합니다. 환경 변수는 부팅 시 zod 스키마(`apps/*/src/config/env.ts`)로 검증하며, 필수 값이 없거나 형식이 틀리면 앱이 뜨지 않습니다. 코드에서는 타입이 붙은 `ConfigService`를 주입받아 읽습니다.
-웹에서 쓰는 변수는 `PUBLIC_` 접두사만 브라우저에 노출됩니다.
-
-**Kiri 사용 시**: `export PATH="$HOME/.kiri/bin:$PATH"`와 `export DOCKER_HOST="unix://$HOME/.kiri/run/docker.sock"`을 설정하세요.
-`~/.docker/config.json`에 `credsStore: desktop`이 남아 있으면 이미지 pull이 실패하므로, 해당 줄을 제거하거나 `DOCKER_CONFIG`로 별도 설정 디렉터리를 지정합니다.
-이미 다른 프로세스가 3000·3001 포트를 쓰고 있다면 `.env`의 `API_PORT`, `WORKER_HEALTH_PORT`, `PUBLIC_API_URL`을 함께 바꾸세요.
+- **전체 ESM**: NestJS 12가 ESM 전용이라 `apps/api`, `apps/worker`뿐 아니라 `packages/*`도 ESM(`NodeNext`, `.js` 확장자 import)으로 통일했습니다. CJS 호환 문제(예: ioredis 기본 export)를 줄이고, 이후 web이 공용 패키지를 그대로 import할 수 있게 하기 위함입니다. Prisma 클라이언트도 `moduleFormat = "esm"`로 생성합니다.
+- **Prisma 7.10.1**(안정판). npm `latest` 태그가 8.0 릴리스 후보였기 때문에 선택하지 않았습니다. 연결 URL은 `prisma.config.ts`에서 관리하고 런타임은 `@prisma/adapter-pg`를 사용합니다.
+- **TypeScript 6**. 7.0은 Nest CLI가 요구하는 컴파일러 API를 제공하지 않습니다.

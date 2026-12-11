@@ -1,100 +1,96 @@
-# BullMQ Queue / Job 설계 및 Transactional Outbox
+# 큐와 Transactional Outbox
 
-## 1. Queue 구성
+## 큐
 
-Provider별로 큐를 분리해 한 Provider 장애/Rate Limit이 다른 Provider를 막지 않게 한다.
+Provider마다 큐를 나눠서, 한 서비스가 느려지거나 한도에 걸려도 다른 발송은 계속되게 했다.
 
-| Queue               | Job name                                     | 용도                  |
-| ------------------- | -------------------------------------------- | --------------------- |
-| `delivery.email`    | `send`                                       | Resend·SMTP 발송      |
-| `delivery.slack`    | `send`                                       | Slack 발송            |
-| `delivery.discord`  | `send`                                       | Discord 발송          |
-| `delivery.telegram` | `send`                                       | Telegram 발송         |
-| `webhook`           | `deliver`                                    | 고객 Webhook 전달     |
-| `maintenance`       | `reconcile`, `outbox-sweep`, `schedule-scan` | 반복 작업(repeatable) |
+| 큐 | 용도 |
+|---|---|
+| `delivery.email` | Resend, SMTP |
+| `delivery.slack` | Slack |
+| `delivery.discord` | Discord |
+| `delivery.telegram` | Telegram |
+| `webhook` | 고객 Webhook 전달 |
 
-(예약 발송은 구현됨: BullMQ `delay`가 아니라 Outbox 이벤트의 `availableAt`을 예약 시각으로 두어 DB에서 기다린다. 대량 발송은 Phase 5에서, 상위 `Batch` 아래에 수신자별 Message를 만든 뒤 동일 경로를 쓰는 방향으로 설계한다. 요청 트랜잭션에서 Delivery를 한꺼번에 만들지 않고 Worker가 청크로 펼친다.)
-
-### Job payload (최소 정보만, 본문은 DB에서 로드)
+작업에는 식별자만 담는다.
 
 ```ts
-type SendDeliveryJob = { deliveryId: string; organizationId: string };
-type DeliverWebhookJob = { webhookEventId: string; organizationId: string };
+{ deliveryId: string; organizationId: string }
 ```
 
-- 이유: payload에 본문/자격 증명을 넣으면 Valkey에 민감 정보가 남고, 큐와 DB가 불일치할 수 있다. PG가 항상 진실 원천.
-- `jobId = deliveryId:{attemptEpoch}` 형태로 동일 Delivery의 중복 등록을 방지한다 (BullMQ는 같은 jobId 재등록을 무시). 수동 재시도 시 epoch를 증가시킨다.
+본문과 인증 정보를 넣지 않으므로 Valkey에 민감한 정보가 남지 않고, 큐와 DB의 내용이 어긋날 일도 없다.
 
-## 2. 재시도 / 백오프 / 동시성
+작업 ID는 `{deliveryId}-{queueEpoch}-{attemptCount}`다. BullMQ는 같은 ID를 다시 넣으면 무시하므로 같은 시도가 두 번 등록되지 않는다. `queueEpoch`는 수동 재시도할 때 올린다.
 
-- **재시도 책임은 한 곳**: BullMQ `attempts`/`backoff`를 쓰지 않고 **애플리케이션이 Delivery 상태(`RETRY_WAIT`, `nextAttemptAt`)로 관리**하는 안을 권장한다.
-  - 이유: 재시도 이력을 PG(DeliveryAttempt)와 일치시키기 쉽고, 큐 유실 시에도 Reconciler가 `nextAttemptAt`으로 복구 가능.
-  - 대안(BullMQ 내장 재시도)은 구현이 단순하지만 Valkey 유실 시 재시도 상태가 사라진다. → **변경 제안 아님, 구현 시 최종 확정할 항목으로 남김.**
-- 백오프: 지수 + jitter. `delay = min(base * 2^(n-1), cap) * rand(0.5..1.0)`, 기본 base 5s, cap 15m, 최대 5회 (Channel별 설정 가능).
-- 동시성: Queue별 Worker `concurrency` 환경 변수. Provider Rate Limit은 BullMQ `limiter({ max, duration })`를 큐 단위로 적용 (Slack webhook 등 채널별 한도는 후속 검토).
-- Timeout: Provider 호출마다 `AbortSignal.timeout(10s)`. 초과 시 `TIMED_OUT` 시도로 기록, retryable 처리.
-- Circuit Breaker: Provider 단위, 프로세스 내 메모리(연속 실패 N회 → open → half-open). 열려 있으면 호출 없이 `RETRY_WAIT`로 지연시킨다. 다중 Worker 간 공유는 필요해질 때 Valkey로 확장.
+## Outbox
 
-## 3. Worker 처리 흐름 (SendDeliveryJob)
-
-```text
-1. Delivery 조회 (organizationId 검증)
-2. 조건부 UPDATE: QUEUED|RETRY_WAIT → SENDING (0행이면 종료)   ← DB 트랜잭션 짧게
-3. DeliveryAttempt INSERT (STARTED)
-4. (트랜잭션 밖) Channel 자격 증명 복호화 → Provider.send(timeout, idempotencyKey=deliveryId)
-5. 결과에 따라 한 트랜잭션으로:
-     성공   : Attempt SUCCEEDED, Delivery SENT, Message 상태 재계산, WebhookEvent+Outbox 생성
-     일시실패: Attempt FAILED_RETRYABLE, Delivery RETRY_WAIT(nextAttemptAt), Outbox(재등록)
-     영구실패/소진: Attempt FAILED_*, Delivery FAILED, Message 재계산, WebhookEvent 생성
-```
-외부 Provider 호출(4)은 DB 트랜잭션 밖에서만 실행한다.
-
-## 4. Transactional Outbox
-
-### 쓰기 (API)
+### 저장 (API)
 
 ```text
 BEGIN
-  IdempotencyKey 확인/삽입
-  Message INSERT
-  Delivery INSERT × N (PENDING)
-  OutboxEvent INSERT × N  (type=DELIVERY_ENQUEUE, payload={deliveryId}, availableAt=scheduledAt ?? now)
+  Idempotency-Key 선점
+  월 발송 상한 확인과 증가
+  Message 저장
+  Delivery 저장
+  Outbox 이벤트 저장 (availableAt = 예약 시각 또는 지금)
 COMMIT
 ```
 
-### Dispatcher (Worker 내 루프)
+### 큐 등록 (Worker의 Dispatcher)
+
+500ms마다 처리할 이벤트를 50개씩 가져온다.
 
 ```sql
--- 폴링 (예: 500ms~1s 간격, 배치 100)
 SELECT id FROM outbox_event
- WHERE status = 'PENDING' AND available_at <= now()
+ WHERE status = 'PENDING' AND available_at <= now
  ORDER BY created_at
- LIMIT 100
- FOR UPDATE SKIP LOCKED;
+ LIMIT 50
+ FOR UPDATE SKIP LOCKED
 ```
 
-1. 위 쿼리를 짧은 트랜잭션에서 실행해 행을 `PROCESSING`으로 표시(`lockedAt`, `lockedBy`).
-2. 트랜잭션 밖에서 BullMQ `add`(jobId 고정, 예약이면 `delay`).
-3. 성공 시 Outbox `PUBLISHED` + Delivery `PENDING → QUEUED`. 실패 시 `attempts++`, `availableAt` 백오프.
-4. `PROCESSING`이 `lockedAt` 기준 N분 지나면 다시 `PENDING`으로 복구 (Dispatcher 크래시 대비).
+1. 짧은 트랜잭션에서 가져와 `PROCESSING`으로 표시한다. `SKIP LOCKED` 덕분에 Worker가 여러 대여도 같은 이벤트를 가져가지 않는다.
+2. 트랜잭션 밖에서 큐에 넣는다.
+3. 성공하면 `PUBLISHED`로 바꾼다. 실패하면 간격을 늘려 다시 시도하고, 10번 실패하면 `FAILED`로 둔다.
+4. `PROCESSING`인 채로 2분이 지나면 `PENDING`으로 되돌린다.
 
-`jobId` 고정 덕분에 2~3 사이에서 죽어 재처리해도 큐에 중복 잡이 생기지 않는다 (at-least-once + 멱등 등록).
+2와 3 사이에서 죽으면 같은 이벤트를 다시 처리하지만, 작업 ID가 같아서 중복 등록되지 않는다.
 
-### 정리
+이벤트 종류는 발송 등록, Webhook 전달, 대량 발송 펼치기 세 가지다.
 
-- `PUBLISHED` 이벤트는 7일 후 삭제하는 maintenance 잡.
+### 예약 발송
 
-## 5. 복구 전략 (Reconciler, 1분 주기 repeatable)
+BullMQ의 지연 작업을 쓰지 않고, Outbox 이벤트의 `availableAt`을 예약 시각으로 둔다. 대기가 DB에 있으므로 Valkey가 비워져도 예약이 남는다.
 
-| 상황                       | 감지                                                 | 조치                                                                |
-| -------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
-| Valkey 유실/잡 소실        | `QUEUED`인데 `updatedAt`이 오래됨 && 큐에 jobId 없음 | Outbox 재생성 → 재등록                                              |
-| Worker 크래시 중 `SENDING` | `SENDING` && `lockedAt` 타임아웃                     | `RETRY_WAIT`로 복귀 + Attempt를 `TIMED_OUT` 처리 (중복 가능성 로그) |
-| 예약 시각 도래             | `PENDING` && `scheduledAt <= now` && Outbox 없음     | Outbox 생성                                                         |
-| RETRY_WAIT 방치            | `nextAttemptAt <= now` && 큐에 없음                  | 재등록                                                              |
+## 재시도
 
-## 6. Idempotency (API)
+BullMQ의 재시도 기능은 끄고(`attempts: 1`), DB 상태로 관리한다. 실패하면 `RETRY_WAIT`로 바꾸고 다음 시각의 Outbox 이벤트를 만든다. 시도 이력과 일치시키기 쉽고, 큐가 사라져도 재시도 예정이 남기 때문이다.
 
-- 헤더 `Idempotency-Key` (선택). `(projectId, key)` 유니크, `requestHash` 저장.
-- 같은 키 + 같은 해시 → 저장된 응답 재반환. 같은 키 + 다른 해시 → `409 IDEMPOTENCY_KEY_REUSED`.
-- 처리 중 동일 키 동시 요청은 유니크 제약으로 직렬화, 24h TTL 후 삭제.
+- 간격: 5초부터 두 배씩, 최대 15분. 한꺼번에 몰리지 않도록 50~100% 사이에서 무작위로 정한다.
+- 서비스가 `Retry-After`를 보내면 그보다 일찍 재시도하지 않는다.
+- 횟수: 채널의 `maxAttempts` (기본 5)
+
+## 발송 제어
+
+- 발송 한도: Provider 큐마다 초당 한도(BullMQ limiter). Email 2, Slack 10, Discord 10, Telegram 25
+- 동시성: 큐마다 5 (`DELIVERY_CONCURRENCY`)
+- Timeout: 호출마다 10초
+- Circuit Breaker: 채널 단위. 연속 5번 실패하면 30초 차단한다. 상태는 Worker 메모리에 있다.
+
+## 복구 (Reconciler)
+
+Worker 안에서 15초마다 실행한다. BullMQ의 반복 작업으로 만들지 않은 이유는, 그 일정이 Valkey에 저장되어 정작 Valkey가 비워졌을 때 함께 사라지기 때문이다.
+
+| 상황 | 감지 | 조치 |
+|---|---|---|
+| 발송 중 Worker가 죽음 | `SENDING`인 채로 60초 경과 | `WORKER_LOST` 기록 후 재시도 |
+| 큐에서 작업이 사라짐 | `PENDING`·`QUEUED`·`RETRY_WAIT`인데 60초 넘게 변화가 없고, 큐와 Outbox 어디에도 없음 | 다시 등록 |
+| Webhook 전달이 멈춤 | 위와 같은 기준 | 회수 또는 재등록 |
+
+보낸 지 7일이 지난 Outbox 이벤트와 만료된 Idempotency-Key도 여기서 지운다.
+
+## Idempotency
+
+- `Idempotency-Key` 헤더(선택). 프로젝트 안에서 유일하다.
+- 같은 키에 같은 내용이면 처음 응답을 돌려주고, 내용이 다르면 `409`를 낸다.
+- 동시에 들어온 요청은 유니크 제약 때문에 하나만 저장된다.
+- 24시간 동안 유지한다.
