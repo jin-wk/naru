@@ -22,11 +22,11 @@ erDiagram
   WebhookEndpoint ||--o{ WebhookEvent : has
 ```
 
-`OutboxEvent`는 외래 키 없이 `aggregateId`로만 가리킨다. 지우기 쉽고 다른 테이블에 묶이지 않는다.
+`OutboxEvent`는 외래 키 없이 `aggregateId`로만 가리킵니다. 그래서 다른 테이블과 상관없이 지울 수 있습니다.
 
 ## 설계 메모
 
-- 대부분의 테이블이 `organizationId`를 직접 가진다. 조인 없이 조직별로 거를 수 있지만, 저장할 때 맞게 넣는 책임은 코드에 있다.
-- 프로젝트, 채널, Webhook 주소는 지워도 행을 남긴다(`deletedAt`). 과거 발송 이력이 가리키기 때문이다.
-- `Message.body`에는 접수 시점에 완성한 본문을 저장한다. 템플릿을 고쳐도 이력은 그대로다.
-- `DeliveryAttempt`와 `WebhookEvent`는 계속 쌓인다. 보존 기간 정책은 아직 없다.
+- 대부분의 테이블이 `organizationId`를 직접 가집니다. 조인 없이 조직별로 거를 수 있지만, 저장할 때 맞게 넣는 책임은 코드에 있습니다.
+- 프로젝트, 채널, Webhook 주소는 지워도 행을 남깁니다(`deletedAt`). 과거 발송 이력이 참조하기 때문입니다.
+- `Message.body`에는 접수 시점에 완성한 본문을 저장합니다. 템플릿을 고쳐도 이력은 그대로입니다.
+- `DeliveryAttempt`와 `WebhookEvent`는 계속 쌓입니다. 보존 기간 정책은 아직 없습니다.

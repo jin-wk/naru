@@ -30,19 +30,19 @@ export interface MessageProvider {
 }
 ```
 
-- 실패를 예외로 던지지 않고 결과로 돌려준다. Worker는 `retryable`만 보면 된다. 예상하지 못한 예외는 재시도 대상으로 처리한다.
-- 5xx, 429, 네트워크 오류, Timeout은 재시도하고, 그 밖의 4xx는 영구 실패다.
-- 429는 `rateLimited`로 표시한다. 상대의 장애가 아니므로 Circuit Breaker가 실패로 세지 않는다.
+- 실패를 예외로 던지지 않고 결과로 돌려줍니다. Worker는 `retryable`만 보면 됩니다. 예상하지 못한 예외는 재시도 대상으로 처리합니다.
+- 5xx, 429, 네트워크 오류, Timeout은 재시도하고, 그 밖의 4xx는 영구 실패입니다.
+- 429는 `rateLimited`로 표시합니다. 상대의 장애가 아니므로 Circuit Breaker가 실패로 세지 않습니다.
 
 ## 새 Provider 추가
 
-1. `packages/providers`에 어댑터를 만든다.
-2. 채널 타입을 추가한다. DB enum이라 마이그레이션이 필요하다.
-3. 요청 스키마(`contracts`)와 큐 이름을 추가한다.
-4. `apps/worker/src/provider/provider.registry.ts`에 등록한다.
-5. 대시보드에 입력 폼을 추가한다.
+1. `packages/providers`에 어댑터를 만듭니다.
+2. 채널 타입을 추가합니다. DB enum이라 마이그레이션이 필요합니다.
+3. 요청 스키마(`contracts`)와 큐 이름을 추가합니다.
+4. `apps/worker/src/provider/provider.registry.ts`에 등록합니다.
+5. 대시보드에 입력 폼을 추가합니다.
 
-발송 로직(`DeliveryProcessor`)은 바꾸지 않는다.
+발송 로직(`DeliveryProcessor`)은 바꾸지 않습니다.
 
 ## Provider별 차이
 
@@ -56,13 +56,13 @@ export interface MessageProvider {
 
 ### SMTP
 
-Email 채널의 `config.provider`가 `smtp`면 SMTP로, 없거나 `resend`면 Resend로 보낸다.
+Email 채널의 `config.provider`가 `smtp`면 SMTP로, 없거나 `resend`면 Resend로 보냅니다.
 
-- 서버 주소는 사용자가 입력하므로, DNS 조회 결과가 모두 공인 주소일 때만 접속한다. 접속에 쓰는 조회에서 바로 검사하기 때문에 검사 뒤에 주소를 바꾸는 공격(DNS rebinding)이 통하지 않는다.
-- 465는 처음부터 TLS로, 587과 2525는 STARTTLS로 접속한다.
-- 4xx 응답과 연결 문제는 재시도하고, 5xx, 인증 실패, 인증서 오류는 영구 실패다.
-- 서버가 메일을 받은 뒤 응답이 끊기면 재시도 때문에 두 번 갈 수 있다.
+- 서버 주소는 사용자가 입력하므로, DNS 조회 결과가 모두 공인 주소일 때만 접속합니다. 접속에 쓰는 조회에서 바로 검사하기 때문에 검사 뒤에 주소를 바꾸는 공격(DNS rebinding)이 통하지 않습니다.
+- 465는 처음부터 TLS로, 587과 2525는 STARTTLS로 접속합니다.
+- 4xx 응답과 연결 문제는 재시도하고, 5xx, 인증 실패, 인증서 오류는 영구 실패입니다.
+- 서버가 메일을 받은 뒤 응답이 끊기면 재시도 때문에 두 번 갈 수 있습니다.
 
 ## 테스트
 
-`tests/unit/providers`에서 로컬 서버를 띄워 요청 형식과 실패 분류를 확인한다.
+`tests/unit/providers`에서 로컬 서버를 띄워 요청 형식과 실패 분류를 확인합니다.

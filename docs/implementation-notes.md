@@ -11,7 +11,7 @@
 | API Key | 원문은 발급 시 한 번만 반환, DB에는 prefix와 SHA-256만 저장, `timingSafeEqual` 비교, 폐기·만료 |
 | 채널 | Email/Slack/Discord/Telegram, 자격 증명은 AES-256-GCM 암호화 저장(`keyVersion`) |
 | 발송 | `POST /v1/messages`는 한 트랜잭션에 Message·Delivery·OutboxEvent를 저장하고 202 반환 |
-| Worker | Outbox Dispatcher(`FOR UPDATE SKIP LOCKED`) → Provider별 BullMQ 큐 → 조건부 UPDATE로 발송권 선점 → 시도마다 DeliveryAttempt 기록 → Message 상태 자동 집계 |
+| Worker | Outbox Dispatcher(`FOR UPDATE SKIP LOCKED`) → Provider별 BullMQ 큐 → 조건부 UPDATE에 성공한 Worker만 발송 → 시도마다 DeliveryAttempt 기록 → Message 상태 자동 집계 |
 | 검증 | Nest 12 내장 Standard Schema 파이프 + zod, 에러는 `{ error: { code, message, details, requestId } }`로 통일 |
 
 주요 엔드포인트
@@ -23,7 +23,7 @@
 
 ## 기본 발송 검증
 
-Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`tests/e2e/api-server.mjs`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
+Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 처음부터 끝까지의 동작을 확인했습니다. Clerk 토큰은 브라우저 로그인이 필요해서, E2E 서버(`tests/e2e/api-server.mjs`)는 Clerk 가드만 헤더 기반 가짜 가드로 바꾸고 나머지(API Key 가드, 검증, 예외 필터, 서비스, DB, Worker)는 실제 코드를 사용합니다.
 
 | 시나리오 | 결과 |
 |---|---|
@@ -46,20 +46,20 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/sink.mjs`)를 사용해 종단 간 �
 
 | 영역 | 내용 |
 |---|---|
-| 재시도 | 재시도 가능한 실패는 `RETRY_WAIT`로 두고 다음 시각을 PostgreSQL(Outbox `availableAt`)에 예약. 지수 백오프 + jitter(5초부터 최대 15분), `Retry-After` 존중, 총 시도 횟수는 채널의 `maxAttempts`(기본 5) |
+| 재시도 | 재시도 가능한 실패는 `RETRY_WAIT`로 두고 다음 시각을 PostgreSQL(Outbox `availableAt`)에 예약. 지수 백오프 + jitter(5초부터 최대 15분), `Retry-After`만큼 대기, 총 시도 횟수는 채널의 `maxAttempts`(기본 5) |
 | Reconciler | `SENDING`에 멈춘 Delivery 회수(`WORKER_LOST`), 큐에서 사라진 작업 재등록, 발행 후 7일 지난 Outbox 정리. Valkey 유실에 영향받지 않도록 BullMQ 반복 작업이 아닌 Worker 내부 루프로 실행 |
-| 경합 방지 | 결과 기록과 복구는 모두 조건부 UPDATE. 회수된 시도의 늦은 결과는 덮어쓰지 않음 |
+| 동시 처리 충돌 방지 | 결과 기록과 복구는 모두 조건부 UPDATE. 회수된 시도의 늦은 결과는 덮어쓰지 않음 |
 | Idempotency | `POST /v1/messages`의 `Idempotency-Key` 헤더(선택). 키·응답을 메시지와 같은 트랜잭션에 저장해 24시간 동안 처음 응답을 재반환. 다른 본문에 재사용하면 409 `IDEMPOTENCY_KEY_REUSED`. 성공한 요청만 기억하므로 4xx·5xx 뒤에는 같은 키로 다시 시도 가능 |
-| 수동 재시도 | `POST /v1/messages/:id/retry`. 최종 실패한 Delivery만 다시 발송(삭제·비활성 채널 제외), 시도 번호는 이어지고 재시도 예산은 새로 부여. 대상이 없으면 409 |
+| 수동 재시도 | `POST /v1/messages/:id/retry`. 최종 실패한 Delivery만 다시 발송(삭제·비활성 채널 제외), 시도 번호는 이어지고 재시도 횟수는 처음부터 다시 셈. 대상이 없으면 409 |
 | Rate Limit | Provider 큐별 초당 발송 한도(BullMQ limiter). 기본 Email 2, Slack 10, Discord 10, Telegram 25이며 환경 변수로 변경. 모든 Worker가 합산해서 지킴 |
-| Circuit Breaker | **채널별**. 재시도 가능한 실패가 5회 연속이면 30초 차단한 뒤 1건만 시험 발송. 4xx 영구 실패와 429는 장애로 세지 않음. 차단된 작업은 발송 시도를 쓰지 않고 BullMQ에서 지연(반복해서 막히면 간격을 두 배씩, 최대 5분) |
+| Circuit Breaker | **채널별**. 재시도 가능한 실패가 5회 연속이면 30초 차단한 뒤 1건만 시험 발송. 4xx 영구 실패와 429는 장애로 세지 않음. 차단 중인 작업은 시도 횟수를 늘리지 않고 BullMQ에서 지연(반복해서 막히면 간격을 두 배씩, 최대 5분) |
 
 발송 제어의 한계:
 
-- Rate Limit은 플랫폼 전체의 Provider 큐 단위입니다. 채널·수신자별 한도(예: Slack 웹훅 채널당 초당 1건)는 429의 `Retry-After`에 맡깁니다.
+- Rate Limit은 모든 고객이 공유하는 Provider별 한도입니다. 채널·수신자별 한도(예: Slack 웹훅 채널당 초당 1건)는 429의 `Retry-After`에 맡깁니다.
 - Circuit Breaker 상태는 Worker 프로세스 메모리에 있어 Worker끼리 공유하지 않고, 재시작하면 초기화됩니다. 단위를 Provider가 아닌 채널로 둔 것은 한 고객의 고장 난 웹훅이 다른 고객의 발송을 막지 않게 하기 위해서입니다.
-- 지연된 작업도 다시 꺼낼 때 큐의 발송 한도를 소비합니다. 죽은 채널에 작업이 많이 쌓이면 같은 Provider의 다른 발송이 느려질 수 있습니다.
-- 죽은 채널의 Delivery는 시험 발송 때만 시도 횟수를 쓰므로, 쌓인 작업이 많을수록 `FAILED`가 되기까지 오래 걸립니다.
+- 지연된 작업도 다시 꺼낼 때 큐의 발송 한도를 소비합니다. 계속 실패하는 채널에 작업이 많이 쌓이면 같은 Provider의 다른 발송이 느려질 수 있습니다.
+- 계속 실패하는 채널의 Delivery는 시험 발송 때만 시도 횟수가 늘어나므로, 쌓인 작업이 많을수록 `FAILED`가 되기까지 오래 걸립니다.
 - 차단 중인 Delivery는 API에서 `QUEUED`(또는 `RETRY_WAIT`)로 보입니다.
 
 ### 고객 Webhook
@@ -110,8 +110,8 @@ const valid =
 | 429 + `Retry-After: 2` | 2초 이후에 재시도 |
 | 발송 중 Worker `SIGKILL` | `WORKER_LOST` 기록 후 재시도해 `COMPLETED` |
 | `QUEUED` 상태에서 Valkey 비우기 | 재등록 후 `COMPLETED`, 각 1회 발송 |
-| `RETRY_WAIT` 상태에서 Valkey 비우기 | 예약대로 이어져 종단 상태 도달 |
-| 큐에 밀려 있는 작업 / 실패 상태로 남은 작업 | 중복 등록하지 않음 / 제거 후 재등록 |
+| `RETRY_WAIT` 상태에서 Valkey 비우기 | 예약대로 이어져 최종 상태에 도달 |
+| 큐에서 대기 중인 작업 / 실패 상태로 남은 작업 | 중복 등록하지 않음 / 제거 후 재등록 |
 | 같은 `Idempotency-Key`로 동시에 10번 요청 | 메시지 1건, 발송 1회 |
 | 같은 키: 다른 본문 / 만료 후 / 다른 프로젝트 | 409 / 새 메시지 / 독립적으로 처리 |
 | 5회 실패 후 수동 재시도 | 6번째 시도에 성공, 이전 이력 불변 |
@@ -154,17 +154,17 @@ const valid =
 
 | 항목 | 내용 |
 |---|---|
-| 대기 방식 | 별도 스케줄러 없이 Outbox 이벤트의 `availableAt`을 예약 시각으로 둔다. 대기가 DB에 있어 Valkey를 비워도 예약이 남는다 |
-| 범위 | 미래이고 30일 이내. 지난 시각은 즉시 발송으로 바꾸지 않고 400. 시각 검사는 Idempotency 재생 뒤에 해서, 시각이 지난 뒤 같은 키로 다시 보내도 처음 응답을 돌려준다 |
-| 조기 발송 방지 | Worker가 작업을 꺼낼 때도 예약 시각을 확인한다. 일찍 들어온 작업은 건너뛴다. 같은 jobId의 완료 기록이 남아 있으면 예약 시각의 등록이 무시되므로, Reconciler가 다시 등록한다(기본 설정에서 최대 약 75초 늦게 발송) |
-| 취소 | `POST /v1/messages/:id/cancel`(대시보드는 `/v1/projects/:projectId/messages/:id/cancel`). 예약 시각 전에만 가능하고, 남은 Outbox 이벤트를 지우고 Delivery와 메시지를 `CANCELED`로 바꾼다. 그 밖에는 409 |
-| 상태 | 별도 상태 없이 `PENDING`과 `scheduledAt`으로 판단한다. 목록 필터 `state=scheduled`, 통계는 `scheduled`로 따로 세고 진행 중에서 뺀다 |
-| 화면 | 보내기 패널의 "나중에 보내기", 목록의 예약됨 표시와 예약 필터, 상세의 예약 시각과 예약 취소. 예약 중에는 2초 대신 예약 시각까지(최대 1분) 기다렸다 다시 읽는다 |
+| 대기 방식 | 별도 스케줄러 없이 Outbox 이벤트의 `availableAt`을 예약 시각으로 설정. 대기가 DB에 있어 Valkey를 비워도 예약이 남음 |
+| 범위 | 미래이고 30일 이내. 지난 시각은 즉시 발송으로 바꾸지 않고 400. 시각 검사는 Idempotency 재생 뒤에 해서, 시각이 지난 뒤 같은 키로 다시 보내도 처음 응답을 반환 |
+| 조기 발송 방지 | Worker가 작업을 꺼낼 때도 예약 시각을 확인해 일찍 들어온 작업은 건너뜀. 같은 jobId의 완료 기록이 남아 있으면 예약 시각의 등록이 무시되므로, Reconciler가 다시 등록(기본 설정에서 최대 약 75초 늦게 발송) |
+| 취소 | `POST /v1/messages/:id/cancel`(대시보드는 `/v1/projects/:projectId/messages/:id/cancel`). 예약 시각 전에만 가능. 남은 Outbox 이벤트를 지우고 Delivery와 메시지를 `CANCELED`로 변경. 그 밖에는 409 |
+| 상태 | 별도 상태 없이 `PENDING`과 `scheduledAt`으로 판단. 목록 필터는 `state=scheduled`, 통계는 `scheduled`로 따로 세고 진행 중에서 제외 |
+| 화면 | 보내기 패널의 "나중에 보내기", 목록의 예약됨 표시와 예약 필터, 상세의 예약 시각과 예약 취소. 예약 중에는 2초 대신 예약 시각까지(최대 1분) 기다렸다 다시 조회 |
 
 - 본문은 접수 시점의 스냅샷이라, 예약 뒤에 템플릿을 고쳐도 보낼 내용은 바뀌지 않습니다.
 - 예약 시각 전에 채널을 끄거나 지우면 그 Delivery는 `CHANNEL_DISABLED`로 실패합니다.
-- 통계는 접수 시각 기준이라, 예약 메시지는 접수한 구간에 잡힙니다.
-- Reconciler는 예약을 기다리는 Delivery를 후보에서 뺍니다. 빼지 않으면 갱신되지 않는 예약 건이 매번 앞자리 100개를 차지해, 정말 유실된 발송을 찾지 못합니다. E2E에서 먼 예약 150건과 유실 1건으로 확인했고, 이 조건을 빼면 테스트가 실패합니다.
+- 통계는 접수 시각 기준이라, 예약 메시지는 접수한 시점의 통계에 포함됩니다.
+- Reconciler는 예약을 기다리는 Delivery를 후보에서 뺍니다. 빼지 않으면 갱신되지 않는 예약 건이 매번 앞자리 100개를 차지해, 실제로 유실된 발송을 찾지 못합니다. E2E에서 먼 예약 150건과 유실 1건으로 확인했고, 이 조건을 빼면 테스트가 실패합니다.
 
 | 장애 주입 시나리오 | 결과 |
 |---|---|
@@ -189,12 +189,12 @@ x-ratelimit-remaining: 0
 
 | 항목 | 내용 |
 |---|---|
-| 단위 | API Key별. 읽기(GET)와 쓰기(POST 등)는 따로 센다 |
-| 방식 | Valkey의 토큰 버킷(Lua 스크립트 한 번 호출). 시각은 Valkey의 `TIME`을 써서 API 서버가 여러 대여도 같은 기준을 쓴다 |
-| 설정 | `API_RATE_LIMIT_WRITE_PER_SEC`(기본 20), `API_RATE_LIMIT_READ_PER_SEC`(기본 100), `API_RATE_LIMIT_BURST_SECONDS`(기본 2, 버킷 크기 = 초당 한도 × 이 값). **기본값은 추정치**이니 실제 트래픽으로 조정한다 |
+| 단위 | API Key별. 읽기(GET)와 쓰기(POST 등)는 따로 셈 |
+| 방식 | Valkey의 토큰 버킷(Lua 스크립트 한 번 호출). 시각은 Valkey의 `TIME`을 사용해 API 서버가 여러 대여도 기준이 같음 |
+| 설정 | `API_RATE_LIMIT_WRITE_PER_SEC`(기본 20), `API_RATE_LIMIT_READ_PER_SEC`(기본 100), `API_RATE_LIMIT_BURST_SECONDS`(기본 2, 버킷 크기 = 초당 한도 × 이 값). 기본값은 추정치라 실제 트래픽에 맞춰 조정 필요 |
 | 응답 헤더 | `x-ratelimit-limit`(버킷 크기), `x-ratelimit-remaining`, 거절될 때 `retry-after`(정수 초, 올림, 최소 1) |
-| 순서 | 인증 → 한도 → 본문 검증 → 저장. 거절된 요청은 아무것도 저장하지 않고 Idempotency 기록에도 남지 않아, 기다린 뒤 같은 Idempotency-Key로 다시 보내면 정상 처리된다 |
-| Valkey 장애 | 한도 확인을 건너뛰고 요청을 받는다(fail-open). 경고 로그는 10초에 한 번만 남긴다. API는 Valkey 없이도 뜬다 |
+| 순서 | 인증 → 한도 → 본문 검증 → 저장. 거절된 요청은 아무것도 저장하지 않고 Idempotency 기록에도 남지 않아, 기다린 뒤 같은 Idempotency-Key로 다시 보내면 정상 처리 |
+| Valkey 장애 | 한도 확인을 건너뛰고 요청을 받음(fail-open). 경고 로그는 10초에 한 번. API는 Valkey 없이도 실행됨 |
 
 한계: 요청 수를 세고 `targets`의 수는 세지 않아, 한 요청이 최대 50개 Delivery를 만들 수 있습니다. 요청 한도는 API Key별이라 한 조직이 Key를 여러 개 만들면 그만큼 더 요청할 수 있고, 전체 발송량은 [월 발송 상한](#월-발송-상한)이 제한합니다. 대시보드(Clerk)에서 보내는 `/v1/projects/:projectId/messages`는 한도를 걸지 않았습니다.
 
@@ -211,16 +211,16 @@ HTTP/1.1 403 Forbidden
 
 | 항목 | 내용 |
 |---|---|
-| 세는 단위 | 접수한 Delivery 수. 메시지 하나에 대상이 셋이면 3, Batch는 받는 사람 수. 재시도는 같은 Delivery라 세지 않는다 |
-| 기간 | UTC 기준 달. 다음 달 1일 0시(UTC)에 초기화된다. 조직의 시간대와 무관하다 |
-| 상한 | `organization.monthly_delivery_limit`, 비어 있으면 `MONTHLY_DELIVERY_LIMIT`(기본 10000, **추정치**). 플랜별 값은 아직 없다 |
-| 정확성 | 검사와 증가가 한 UPDATE이고 발송 접수와 같은 트랜잭션이라 동시 요청도 상한을 넘기지 못한다. 거절되거나 접수에 실패하면 센 수도 롤백된다 |
-| 거절 | 아무것도 저장하지 않고 Idempotency-Key도 남기지 않는다. 상한이 풀린 뒤 같은 키로 다시 보낼 수 있다. 429가 아니라 403이라 SDK가 자동으로 다시 보내지 않는다 |
-| 예약 | 접수한 달에 센다. 시각 전에 취소하면 접수한 달의 사용량에서 뺀다 |
+| 세는 단위 | 접수한 Delivery 수. 메시지 하나에 대상이 셋이면 3, Batch는 받는 사람 수. 재시도는 같은 Delivery라 세지 않음 |
+| 기간 | UTC 기준 달. 다음 달 1일 0시(UTC)에 초기화. 조직의 시간대와 무관 |
+| 상한 | `organization.monthly_delivery_limit`, 비어 있으면 `MONTHLY_DELIVERY_LIMIT`(기본 10000, 추정치). 플랜별 값은 아직 없음 |
+| 정확성 | 검사와 증가가 한 UPDATE이고 발송 접수와 같은 트랜잭션이라 동시 요청도 상한을 넘지 못함. 거절되거나 접수에 실패하면 센 수도 롤백 |
+| 거절 | 아무것도 저장하지 않고 Idempotency-Key도 남기지 않아, 상한이 풀린 뒤 같은 키로 다시 보낼 수 있음. 429가 아니라 403이라 SDK가 자동으로 다시 보내지 않음 |
+| 예약 | 접수한 달에 셈. 예약 시각 전에 취소하면 접수한 달의 사용량에서 차감 |
 | 조회 | `GET /v1/usage` → `{ period, used, limit, resetsAt }` |
 
 한계:
-- 같은 조직의 접수는 사용량 행에서 짧게 순서대로 처리됩니다. 한 조직의 초당 접수량이 매우 높아지면 이 행이 병목입니다.
+- 같은 조직의 접수는 사용량 행에서 짧게 순서대로 처리됩니다. 한 조직의 초당 접수량이 매우 높아지면 이 행에서 요청이 밀릴 수 있습니다.
 - 예약을 다음 달 시각으로 잡아도 접수한 달에 셉니다.
 - 발송이 최종 실패해도 돌려주지 않습니다(접수 기준).
 
@@ -236,16 +236,21 @@ POST /v1/batches
 
 | 항목 | 내용 |
 |---|---|
-| 접수 | 요청과 Outbox 이벤트 하나만 저장하고 202로 답한다. 받는 사람은 최대 1000명, 요청 본문은 최대 2MB(API 전체에 적용) |
-| 펼치기 | Worker가 100명씩 한 트랜잭션으로 Message + Delivery + Outbox 이벤트를 만든다. `expandedCount`가 진행 위치이고 `(batchId, batchIndex)` 유니크 키가 중복을 막아, 도중에 죽거나 같은 이벤트가 두 번 와도 정확히 N건이다 |
-| 검증 | 채널, 이메일 주소, 템플릿 변수를 받는 사람 전원에 대해 접수 전에 검사한다. 하나라도 틀리면 전체를 거절한다(422, `recipients[i].variables.name` 경로, 최대 20개). 저장하지 않으므로 같은 Idempotency-Key로 고쳐서 다시 보낼 수 있다 |
-| 템플릿 | 접수 시점의 원문을 Batch에 남기고 펼칠 때 치환한다. 이후에 템플릿을 고쳐도 내용은 바뀌지 않는다 |
-| 상태 | `GET /v1/batches/:id`. 저장하지 않고 Message 상태를 세어 계산한다(`SCHEDULED`/`EXPANDING`/`PROCESSING`/`COMPLETED`/`COMPLETED_WITH_FAILURES`/`CANCELED`). 발송마다 Batch 행을 갱신하면 그 행에 쓰기가 몰리기 때문이다 |
-| 예약 | `scheduledAt`이 되어야 펼친다(Outbox `availableAt`). 취소(`POST /v1/batches/:id/cancel`)는 예약 시각 전에만 되고, 그때는 Message가 아직 없다 |
-| 요청 한도 | 대량 발송은 따로 센다(`API_RATE_LIMIT_BATCH_PER_SEC`, 기본 0.5). 1000건짜리 요청이 일반 쓰기 한도의 토큰 하나로 통과하지 않게 한다 |
+| 접수 | 요청과 Outbox 이벤트 하나만 저장하고 202 응답. 받는 사람은 최대 1000명, 요청 본문은 최대 2MB(API 전체에 적용) |
+| 펼치기 | Worker가 100명씩 한 트랜잭션으로 Message + Delivery + Outbox 이벤트 생성. `expandedCount`가 진행 위치이고 `(batchId, batchIndex)` 유니크 키가 중복을 막아, 도중에 죽거나 같은 이벤트가 두 번 와도 정확히 N건 |
+| 검증 | 채널, 이메일 주소, 템플릿 변수를 받는 사람 전원에 대해 접수 전에 검사. 하나라도 틀리면 전체를 거절(422, `recipients[i].variables.name` 경로, 최대 20개). 저장하지 않으므로 같은 Idempotency-Key로 고쳐서 다시 보낼 수 있음 |
+| 템플릿 | 접수 시점의 원문을 Batch에 저장하고 펼칠 때 치환. 이후에 템플릿을 고쳐도 내용은 그대로 |
+| 상태 | `GET /v1/batches/:id`. 저장하지 않고 Message 상태를 세어 계산(`SCHEDULED`/`EXPANDING`/`PROCESSING`/`COMPLETED`/`COMPLETED_WITH_FAILURES`/`CANCELED`). 발송마다 Batch 행을 갱신하면 그 행에 쓰기가 몰리기 때문 |
+| 예약 | `scheduledAt`이 되면 펼침(Outbox `availableAt`). 취소(`POST /v1/batches/:id/cancel`)는 예약 시각 전에만 가능하며, 그때는 Message가 아직 없음 |
+| 요청 한도 | 대량 발송은 따로 셈(`API_RATE_LIMIT_BATCH_PER_SEC`, 기본 0.5). 1000건짜리 요청이 일반 쓰기 한도의 토큰 하나로 통과하지 않게 하기 위함 |
 
 한계:
-- **대량 발송은 받는 사람이 있는 채널(Email, Telegram)만 받습니다.** Slack과 Discord는 채널 설정의 목적지 하나로만 가서 대량 발송이 일반 메시지 발송과 같아지므로 400으로 거절하고 `POST /v1/messages`를 쓰게 합니다. 캠페인은 이 채널로 보낼 수 있습니다(받는 사람 없이 채널로 **1건**, 사용량도 1건). `recipients`는 이메일에서만 필수이고, Telegram은 `to`가 없으면 채널의 `chatId`로 1건 갑니다. 빈 배열(`[]`)은 400이고, 이메일은 비어 있으면 400입니다. Slack DM(사용자 ID로 보내기)은 아직 지원하지 않습니다.
+- 대량 발송은 받는 사람을 지정할 수 있는 채널만 지원합니다.
+  - Email: `recipients`가 필수입니다.
+  - Telegram: `to`가 없으면 채널의 `chatId`로 1건 보냅니다.
+  - Slack, Discord: 목적지가 채널 설정의 한 곳뿐이라 400으로 거절합니다. `POST /v1/messages`를 사용합니다. 캠페인으로는 보낼 수 있고, 실행마다 1건입니다.
+  - `recipients`를 빈 배열(`[]`)로 보내면 400입니다.
+  - Slack DM(사용자 ID로 보내기)은 아직 지원하지 않습니다.
 - **채널 하나, 본문 하나**의 요청입니다. 채널이 여럿이거나 사람마다 본문이 다르면 요청을 나눕니다.
 - **발송 속도는 이 기능이 정하지 않습니다.** 접수와 펼치기는 빠르지만 실제 발송은 Provider별 Worker 동시성과 Rate Limit을 따릅니다. 큰 Batch가 같은 채널의 다른 발송과 큐를 나눠 쓰므로 그만큼 늦어집니다.
 - 펼치는 사이에 채널이 꺼지거나 삭제되면 그 사람들의 Message는 `CHANNEL_UNAVAILABLE`로 실패해 남습니다. 채널을 다시 켠 뒤 메시지별 재시도로 보냅니다. Batch 단위 재시도는 아직 없습니다.
@@ -258,15 +263,15 @@ POST /v1/batches
 
 | 항목 | 내용 |
 |---|---|
-| 내용 | 채널, 본문 또는 템플릿, 기본 변수, 받는 사람(최대 1000명). 대량 발송과 같은 검증 규칙을 쓴다 |
-| 일정 | 매일 / 매주(요일 선택) / 매월(N일)의 현지 `HH:MM`과 IANA 시간대(필수). cron 문자열은 받지 않아서 하루에 한 번보다 잦게는 정할 수 없다 |
-| 서머타임 | 없는 시각(건너뛰는 시간)은 뒤의 시각으로 넘기고(02:30 → 03:30), 두 번 있는 시각은 첫 번째만 쓴다. 매월 31일처럼 없는 날은 그 달의 마지막 날 |
-| 스케줄러 | 캠페인의 `nextRunAt`이 지난 것을 Worker가 `FOR UPDATE SKIP LOCKED`로 잡는다. 한 캠페인의 처리(실행 기록, 사용량 예약, Batch 생성, 다음 시각 갱신)는 한 트랜잭션이다. 여러 Worker와 재시작에서도 `(campaignId, occurrenceAt)` 유일 키로 같은 예정 시각을 한 번만 실행한다 |
-| 놓친 실행 | 예정 시각에서 `CAMPAIGN_GRACE_MS`(기본 10분)가 지나도록 시작하지 못하면 `FAILED / MISSED`로 기록하고 보내지 않는다. Worker가 며칠 꺼져 있었으면 그 예정 시각마다 한 건씩 남는다 |
-| 월 상한 | 받는 사람 수만큼 전부 예약되거나 아무것도 안 된다. 모자라면 `SKIPPED / USAGE_LIMIT_EXCEEDED`로 기록하고 스케줄은 이어진다. **건너뛴 실행은 상한이 채워져도 다시 보내지 않고**, 다음 예정 시각에 정상 동작한다 |
-| 채널·템플릿 | 실행할 때 다시 검사한다. 채널이 꺼졌거나 템플릿 변수가 모자라면 그 실행만 `FAILED`(사유 포함)이고 스케줄은 이어진다 |
-| 수정 | 다음 실행부터 반영된다. 수정하면 다음 실행 시각을 지금 기준으로 다시 계산하고, 이미 만든 Batch는 그대로다. 중지(`enabled: false`)하면 `nextRunAt`을 비운다 |
-| 기록 | `GET .../campaigns/:id/runs`. 실행됨(`CREATED`, Batch 링크), 건너뜀(`SKIPPED`), 실패(`FAILED`)가 사유와 함께 남는다. 실패는 `campaign.failed` Webhook으로도 받을 수 있다 |
+| 내용 | 채널, 본문 또는 템플릿, 기본 변수, 받는 사람(최대 1000명). 대량 발송과 같은 검증 규칙 |
+| 일정 | 매일 / 매주(요일 선택) / 매월(N일)의 현지 `HH:MM`과 IANA 시간대(필수). cron 문자열은 받지 않아 하루 한 번보다 자주 보낼 수 없음 |
+| 서머타임 | 없는 시각(건너뛰는 시간)은 뒤의 시각으로 넘기고(02:30 → 03:30), 두 번 있는 시각은 첫 번째만 사용. 매월 31일처럼 없는 날은 그 달의 마지막 날 |
+| 스케줄러 | Worker가 `nextRunAt`이 지난 캠페인을 `FOR UPDATE SKIP LOCKED`로 가져옴. 실행 기록, 사용량 예약, Batch 생성, 다음 시각 갱신은 한 트랜잭션. `(campaignId, occurrenceAt)` 유일 키 덕분에 Worker가 여러 대이거나 재시작해도 같은 예정 시각은 한 번만 실행 |
+| 놓친 실행 | 예정 시각에서 `CAMPAIGN_GRACE_MS`(기본 10분)가 지나도록 시작하지 못하면 `FAILED / MISSED`로 기록하고 보내지 않음. Worker가 며칠 꺼져 있었으면 예정 시각마다 한 건씩 기록 |
+| 월 상한 | 받는 사람 수만큼 전부 예약하거나 아무것도 하지 않음. 모자라면 `SKIPPED / USAGE_LIMIT_EXCEEDED`로 기록. 건너뛴 실행은 나중에 다시 보내지 않고, 다음 예정 시각에는 정상 실행 |
+| 채널·템플릿 | 실행할 때 다시 검사. 채널이 꺼졌거나 템플릿 변수가 모자라면 그 실행만 사유와 함께 `FAILED`이고 스케줄은 유지 |
+| 수정 | 다음 실행부터 반영. 다음 실행 시각을 지금 기준으로 다시 계산하며, 이미 만든 Batch는 그대로. 중지(`enabled: false`)하면 `nextRunAt`을 비움 |
+| 기록 | `GET .../campaigns/:id/runs`. 실행됨(`CREATED`, Batch 링크), 건너뜀(`SKIPPED`), 실패(`FAILED`)가 사유와 함께 남음. 실패는 `campaign.failed` Webhook으로도 받을 수 있음 |
 
 한계:
 - 실행이 아무것도 보내지 못하면 `campaign.failed` Webhook으로만 알립니다. 이메일이나 대시보드 알림은 없습니다.
@@ -295,10 +300,10 @@ const detail = await naru.messages.get(message.id);
 | 항목 | 내용 |
 |---|---|
 | 메서드 | `messages.create / get / list / retry / cancel`, `batches.create / get / cancel` |
-| 재시도 | `create`, `get`, `list`는 네트워크 오류와 500·502·503·504, 429를 다시 보낸다(기본 2회, 지수 백오프+지터). `create`는 재시도에도 **같은 Idempotency-Key**를 써서 한 번만 만들어진다. `retry`와 `cancel`은 두 번 보내면 일이 중복될 수 있어 429만 다시 보낸다 |
-| Retry-After | 초 단위와 HTTP 날짜를 모두 읽고, 30초를 넘게 기다리라고 하면 기다리지 않고 오류로 알린다 |
+| 재시도 | `create`, `get`, `list`는 네트워크 오류와 500·502·503·504, 429를 재시도(기본 2회, 지수 백오프+지터). `create`는 재시도에도 같은 Idempotency-Key를 써서 한 번만 생성. `retry`와 `cancel`은 두 번 보내면 중복 처리될 수 있어 429만 재시도 |
+| Retry-After | 초 단위와 HTTP 날짜를 모두 읽음. 30초 넘게 기다리라고 하면 기다리지 않고 오류 반환 |
 | 오류 | API 오류는 `NaruError`(`status`, `code`, `details`, `requestId`), 응답을 못 받으면 `NaruConnectionError`(`timedOut`) |
-| Webhook 검증 | `@naru/sdk/webhook`의 `verifyWebhookSignature`, `parseWebhookEvent`. 본문 원문, 5분 허용 시각, 상수 시간 비교. Node.js 전용이라 클라이언트와 별도 경로로 나눴다 |
+| Webhook 검증 | `@naru/sdk/webhook`의 `verifyWebhookSignature`, `parseWebhookEvent`. 본문 원문, 5분 허용 시각, 상수 시간 비교. Node.js 전용이라 클라이언트와 별도 경로로 분리 |
 
 한계: 응답 타입은 `packages/sdk`에 따로 있어 `apps/web/src/lib/types.ts`와 중복입니다. 채널·템플릿·캠페인·Webhook 등록은 SDK에 없고, 메시지와 대량 발송만 다룹니다.
 

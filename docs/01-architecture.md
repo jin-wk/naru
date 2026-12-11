@@ -16,9 +16,9 @@ packages/
 tests/        단위 테스트와 E2E
 ```
 
-앱은 패키지를 가져다 쓰고, 패키지는 앱을 가져다 쓰지 않는다. 어댑터끼리는 서로 의존하지 않는다. 다만 Email 어댑터는 설정에 따라 SMTP 어댑터에 넘긴다.
+의존 방향은 앱에서 패키지로 한쪽입니다. 어댑터끼리는 서로 의존하지 않습니다. 다만 Email 어댑터는 설정에 따라 SMTP 어댑터에 발송을 넘깁니다.
 
-도메인 로직을 위한 별도 패키지나 Repository 계층은 만들지 않았다. 상태 전이 같은 규칙은 `shared`의 순수 함수로 두고, Prisma는 직접 사용한다. 쿼리가 여러 곳에 흩어질 수 있어서, API와 Worker가 똑같이 해야 하는 쓰기(큐 등록 이벤트 생성, Message 상태 계산, Webhook 이벤트 발행 등)만 `database`에 모았다.
+도메인 로직을 위한 별도 패키지나 Repository 계층은 만들지 않았습니다. 상태 전이 같은 규칙은 `shared`의 순수 함수로 두고, Prisma는 직접 사용합니다. 쿼리가 여러 곳에 흩어질 수 있어서, API와 Worker가 똑같이 해야 하는 쓰기(큐 등록 이벤트 생성, Message 상태 계산, Webhook 이벤트 발행 등)만 `database`에 모았습니다.
 
 ## API와 Worker의 책임
 
@@ -30,15 +30,15 @@ tests/        단위 테스트와 E2E
 | 큐 | 직접 넣지 않음 | Outbox를 읽어 등록하고 처리 |
 | 외부 서비스 호출 | 하지 않음 | 여기서만 함 |
 
-API가 큐에 직접 넣지 않는 이유는 DB 저장과 큐 등록을 한 트랜잭션으로 묶을 수 없기 때문이다. 대신 Outbox 조회 주기(500ms)만큼 발송이 늦어진다.
+API가 큐에 직접 넣지 않는 이유는 DB 저장과 큐 등록을 한 트랜잭션으로 묶을 수 없기 때문입니다. 대신 Outbox 조회 주기(500ms)만큼 발송이 늦어집니다.
 
-API는 요청 한도를 세는 데에만 Valkey를 쓴다. Valkey가 끊기면 한도 확인을 건너뛰고 요청을 받는다. 접수까지 막는 것보다 잠시 한도 없이 받는 편이 낫다고 판단했다. 접수한 요청은 DB에 저장되고, 발송 속도는 Worker의 Provider 한도가 조절한다.
+API는 요청 한도를 세는 데에만 Valkey를 씁니다. Valkey가 끊기면 한도 확인을 건너뛰고 요청을 받습니다. 접수까지 막는 것보다 잠시 한도 없이 받는 편이 낫다고 판단했습니다. 접수한 요청은 DB에 저장되고, 발송 속도는 Worker의 Provider 한도가 조절합니다.
 
-## 선택과 대가
+## 기술 선택의 장단점
 
-| 선택 | 얻은 것 | 대가 |
+| 선택 | 장점 | 단점 |
 |---|---|---|
-| Modular Monolith | 코드와 트랜잭션을 공유하면서 API와 Worker를 따로 실행 | 모듈 경계를 스스로 지켜야 함 |
+| Modular Monolith | 코드와 트랜잭션을 공유하면서 API와 Worker를 따로 실행 | 모듈 경계를 강제할 장치가 없음 |
 | BullMQ + Valkey | 지연 작업, 동시성, 발송 한도 | Valkey 데이터는 사라질 수 있어 복구 로직(Reconciler)이 필요 |
 | Prisma | 타입 안전, 마이그레이션 | `FOR UPDATE SKIP LOCKED`는 직접 SQL로 작성 |
 | Clerk | 로그인과 회원 관리를 직접 만들지 않음 | 외부 서비스에 묶임. 조직 데이터는 자체 테이블에 두고 Clerk ID만 연결 |
@@ -46,10 +46,10 @@ API는 요청 한도를 세는 데에만 Valkey를 쓴다. Valkey가 끊기면 �
 
 ## 보안
 
-- 조직 격리: 모든 테이블에 `organizationId`가 있고, 서비스가 조회 조건에 넣는다. DB 수준에서 강제하지는 않는다.
-- API Key: `nr_live_<prefix>_<secret>` 형식. DB에는 prefix와 secret의 SHA-256 해시만 저장하고 timing-safe로 비교한다.
-- Provider 인증 정보와 Webhook secret: AES-256-GCM으로 암호화한다. `keyVersion` 컬럼으로 키를 교체할 수 있다.
-- 사용자가 입력하는 주소(Webhook URL, SMTP 서버): 내부망 주소로는 접속하지 않는다.
+- 조직 격리: 모든 테이블에 `organizationId`가 있고, 서비스가 조회 조건에 넣습니다. DB 수준에서 강제하지는 않습니다.
+- API Key: `nr_live_<prefix>_<secret>` 형식입니다. DB에는 prefix와 secret의 SHA-256 해시만 저장하고 timing-safe로 비교합니다.
+- Provider 인증 정보와 Webhook secret: AES-256-GCM으로 암호화합니다. `keyVersion` 컬럼으로 키를 교체할 수 있습니다.
+- 사용자가 입력하는 주소(Webhook URL, SMTP 서버): 내부망 주소로는 접속하지 않습니다.
 
 ## 에러 응답
 
@@ -64,4 +64,4 @@ API는 요청 한도를 세는 데에만 Valkey를 쓴다. Valkey가 끊기면 �
 }
 ```
 
-에러 코드는 `contracts` 패키지에서 관리한다. 목록 API는 커서 방식으로 페이지를 나눈다(`?cursor=&limit=`).
+에러 코드는 `contracts` 패키지에서 관리합니다. 목록 API는 커서 방식으로 페이지를 나눕니다(`?cursor=&limit=`).
