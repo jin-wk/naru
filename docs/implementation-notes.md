@@ -37,10 +37,12 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/support/sink.ts`)를 사용해 처�
 | Outbox 발행 실패 | 시도 횟수 증가와 지수 백오프, `lastError` 기록 |
 | 타 조직의 키·채널·메시지 접근 | 404 / 422로 차단 |
 | 5건 동시 첫 로그인 | 조직 1개만 생성 |
+| 멤버가 채널·API Key·프로젝트 변경 | 403 |
+| 다른 팀 조직이 활성, 또는 팀에서 나간 뒤 | 그 조직의 프로젝트는 404 |
 
 단위 테스트(`pnpm test`, 85건)는 암호화, 상태 전이, 어댑터의 요청 형식과 실패 분류, 재시도 간격, 요청 해시, Circuit Breaker, Webhook 서명과 SSRF 방어, 일정 계산, SDK를 확인합니다.
 
-실제 서버 발송은 Email(Resend, SMTP)과 Slack만 확인했습니다. Discord와 Telegram은 로컬 서버로 요청 형식과 실패 분류만 확인했습니다. E2E는 Clerk 가드를 가짜로 바꿔 실행하므로 실제 Clerk 토큰 검증은 거치지 않습니다.
+실제 서버 발송은 Email(Resend, SMTP)과 Slack만 확인했습니다. Discord와 Telegram은 로컬 서버로 요청 형식과 실패 분류만 확인했습니다. E2E는 Clerk 가드를 가짜로 바꿔 실행하므로 실제 Clerk 토큰 검증은 거치지 않습니다. 팀 조직의 관리자와 멤버 화면은 실제 Clerk 로그인으로 따로 확인했습니다.
 
 ## 재시도, 복구, 발송 제어
 
@@ -131,13 +133,13 @@ const valid =
 
 | 영역 | 내용 |
 |---|---|
-| 웹 | React 19 + TanStack Router/Query + Tailwind CSS 4, Pretendard(직접 호스팅). 로그인 전 소개 화면, 다크 테마 사이드바 대시보드, 개요 지표와 차트, 생성·수정은 옆 패널, 채널별 전달 경로 표시, 좁은 화면 대응 |
+| 웹 | React 19 + TanStack Router/Query + Tailwind CSS 4, Pretendard(직접 호스팅). 로그인 전 소개 화면, 다크 테마 사이드바 대시보드, 개요 지표와 차트, 생성·수정은 가운데에 뜨는 창, 조직 전환(Clerk 화면은 한국어), 멤버에게는 관리자 전용 버튼 숨김, 채널별 전달 경로 표시, 좁은 화면 대응 |
 | 프로젝트 | 생성·목록·수정·삭제 |
 | API Key | 발급(원문은 한 번만 표시)·목록·폐기 |
 | 채널 | 타입별 입력 폼, 수정, 자격 증명 교체, 사용 중지, 삭제 |
 | 채널 API | `PATCH /v1/channels/:id`, `DELETE /v1/channels/:id`(soft delete, 이름 재사용 가능). 중지·삭제한 채널의 대기 중 Delivery는 보내지 않고 `FAILED`(`CHANNEL_DISABLED`) 처리 |
 | 메시지 | 채널을 골라 발송(중복 제출은 `Idempotency-Key`로 방지), 이력(커서 페이지네이션), Delivery·시도 타임라인, 실패 건 재시도. 처리 중이면 2초마다 갱신 |
-| 메시지 API | `/v1/projects/:projectId/messages`(발송·목록·상세·재시도). Clerk 인증과 프로젝트 소유 확인을 쓰며 브라우저에 API Key를 두지 않음 |
+| 메시지 API | `/v1/projects/:projectId/messages`(발송·목록·상세·재시도·예약 취소). Clerk 인증과 프로젝트 소유 확인을 쓰며 브라우저에 API Key를 두지 않음 |
 | 템플릿 | `/v1/templates` 생성·목록·수정·삭제. `{{name}}` 치환(한 번만, 이스케이프 없음), 변수가 빠지면 422. 발송에 `templateId`·`variables`를 쓰며 메시지에는 치환된 본문을 저장 |
 | 개요·통계 | `GET /v1/analytics/usage`(24시간·7일·30일): 접수 수, 전달 성공률, 실패, 진행 중, 시도 p95, 시간대별 추이, 채널 상태, 최근 실패. Postgres 집계 |
 | 목록 필터 | 상태, 채널, 검색어(ID·제목·본문·받는 사람) |

@@ -25,7 +25,7 @@ Email, Slack, Discord, Telegram으로 보내는 알림을 하나의 API로 처�
 
 ![메시지 상세](docs/images/message-detail.png)
 
-그 밖에 예약 발송, 대량 발송, 반복 캠페인, 고객 Webhook, TypeScript SDK가 있습니다. 자세한 내용은 [기능과 보안](docs/07-features.md)에 정리했습니다.
+그 밖에 예약 발송, 대량 발송, 반복 캠페인, 고객 Webhook, TypeScript SDK가 있습니다. 팀 조직을 만들어 사람을 초대할 수 있고, 관리자와 멤버의 권한이 나뉩니다. 자세한 내용은 [기능과 보안](docs/07-features.md)에 정리했습니다.
 
 ## 장애가 나면 어떻게 되나
 
@@ -45,7 +45,7 @@ Email, Slack, Discord, Telegram으로 보내는 알림을 하나의 API로 처�
 
 ### 확인한 방법
 
-실제 서비스 대신 로컬 테스트 서버를 두고, 일부러 장애를 일으키는 E2E 테스트(`pnpm e2e`, 107개 검사)를 만들었습니다.
+실제 서비스 대신 로컬 테스트 서버를 두고, 일부러 장애를 일으키는 E2E 테스트(`pnpm e2e`, 110개 검사)를 만들었습니다.
 
 - 발송 중에 Worker를 강제 종료해도 재시도해서 발송을 마칩니다.
 - Valkey를 비워도 작업을 다시 등록하고, 각 메시지는 한 번만 나갑니다.
@@ -84,7 +84,7 @@ PENDING → QUEUED → SENDING → SENT → (DELIVERED)
 ### 기술을 고른 이유
 
 - 큐는 BullMQ를 썼습니다. 지연 작업과 재시도, 동시성 제어가 이미 있습니다. 대신 Valkey는 데이터를 잃을 수 있어서, 중요한 기록은 모두 PostgreSQL에 두고 둘을 맞추는 코드를 따로 만들어야 했습니다.
-- 로그인과 회원 관리는 Clerk을 써서 직접 구현하지 않았습니다. 다만 나중에 다른 인증 서비스로 바꿀 수 있도록, 조직 데이터는 우리 DB에서 관리합니다.
+- 로그인, 팀 초대, 관리자 지정은 직접 만들지 않고 Clerk에 맡겼습니다. 프로젝트와 발송 내역은 우리 DB의 조직에 속하며, 조직에는 Clerk ID만 연결해 둡니다.
 - 마이크로서비스나 Repository 계층은 만들지 않았습니다. 지금 규모에서는 불필요하게 복잡해진다고 판단했습니다.
 
 새 채널은 아래 인터페이스를 구현해서 추가합니다. 실패를 예외로 던지지 않고 재시도할 수 있는지를 결과에 담아 돌려주기 때문에, Worker는 어떤 서비스인지 몰라도 됩니다.
@@ -102,7 +102,8 @@ type SendMessageResult =
 ## 로컬 실행
 
 Node.js 22 이상, pnpm 12, Docker, Clerk 개발용 계정이 필요합니다.
-Clerk 대시보드에서 Organizations를 켜고 개인 계정(Personal accounts)을 허용해 두세요. 팀 조직과 초대에 씁니다.
+
+팀 초대를 쓰려면 Clerk 대시보드에서 Organizations를 켜세요. 이때 개인 계정(Personal accounts)도 허용해야 합니다. 끄면 혼자 쓰던 개인 조직의 데이터를 볼 수 없습니다.
 
 ```sh
 pnpm install
@@ -123,7 +124,7 @@ API 문서(Swagger UI)는 `http://localhost:3000/docs`에서 볼 수 있습니�
 
 ## 컨테이너 이미지
 
-`Dockerfile` 하나에서 `--target`으로 고릅니다. 빌드 컨텍스트는 저장소 루트입니다.
+`Dockerfile` 하나로 API, Worker, 마이그레이션 이미지를 만듭니다. `--target`으로 고르며, 저장소 루트에서 빌드합니다. 웹 대시보드는 정적 파일이라 이미지에 넣지 않았습니다(`pnpm build` 결과인 `apps/web/dist`).
 
 ```sh
 docker build --target migrate -t naru-migrate .
@@ -135,7 +136,7 @@ docker run -d --env-file prod.env -p 3000:3000 naru-api
 docker run -d --env-file prod.env -p 3001:3001 naru-worker
 ```
 
-- 값은 `.env.example`을 따릅니다. `DATABASE_URL`, `ENCRYPTION_KEY`, `VALKEY_URL`(API와 Worker), `DIRECT_URL`(마이그레이션)이 기본이고, 대시보드를 쓰려면 Clerk 키와 `WEB_ORIGIN`도 필요합니다.
+- 환경 변수 이름은 `.env.example`과 같습니다. API와 Worker에는 `DATABASE_URL`, `VALKEY_URL`, `ENCRYPTION_KEY`가, 마이그레이션에는 `DIRECT_URL`이 필요합니다. 대시보드를 함께 쓰면 API에 Clerk 키와 `WEB_ORIGIN`도 넣습니다.
 - 컨테이너 안의 `localhost`는 컨테이너 자신입니다. DB와 Valkey 주소를 그에 맞게 바꿔야 합니다.
 - 이미지는 `NODE_ENV=production`이라 Swagger UI가 꺼져 있습니다. 켜려면 `SWAGGER_ENABLED=true`.
 - 마이그레이션은 API 부팅에 넣지 않았습니다. 인스턴스가 여러 개면 동시에 실행되고, 재시작할 때마다 스키마가 바뀔 수 있습니다.

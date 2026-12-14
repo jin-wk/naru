@@ -24,7 +24,7 @@ tests/        단위 테스트와 E2E
 
 | 구분 | API | Worker |
 |---|---|---|
-| 인증 | Clerk(대시보드), API Key(외부 호출) | 없음. 작업의 `organizationId`를 DB 조회 조건에 사용 |
+| 인증 | Clerk(대시보드, 관리자·멤버 역할 검사), API Key(외부 호출) | 없음. 작업의 `organizationId`를 DB 조회 조건에 사용 |
 | 한도 | API Key별 요청 한도, 조직별 월 발송 상한 | Provider별 초당 발송 한도, 동시성 |
 | 쓰기 | Message, Delivery, Outbox 이벤트 | 발송 시도, 상태 변경, Webhook 이벤트 |
 | 큐 | 직접 넣지 않음 | Outbox를 읽어 등록하고 처리 |
@@ -41,7 +41,7 @@ API는 요청 한도를 세는 데에만 Valkey를 씁니다. Valkey가 끊기�
 | Modular Monolith | 코드와 트랜잭션을 공유하면서 API와 Worker를 따로 실행 | 모듈 경계를 강제할 장치가 없음 |
 | BullMQ + Valkey | 동시성, 발송 한도, 작업 지연(Circuit Breaker) | Valkey 데이터는 사라질 수 있어 복구 로직(Reconciler)이 필요 |
 | Prisma | 타입 안전, 마이그레이션 | `FOR UPDATE SKIP LOCKED`는 직접 SQL로 작성 |
-| Clerk | 로그인과 회원 관리를 직접 만들지 않음 | 외부 서비스에 묶임. 조직 데이터는 자체 테이블에 두고 Clerk ID만 연결 |
+| Clerk | 로그인, 팀 초대, 역할 지정을 직접 만들지 않음 | 외부 서비스에 묶임. 조직 데이터는 자체 테이블에 두고 Clerk ID만 연결 |
 | Outbox 폴링 | 단순함 | 조회 주기만큼의 지연, 일이 없어도 DB를 조회 |
 
 ## 보안
