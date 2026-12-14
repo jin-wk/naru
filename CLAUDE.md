@@ -47,7 +47,6 @@ Naru는 Email, Slack, Discord, Telegram 등 여러 채널을 통합 관리하고
 - Docker
 - pnpm
 - Turborepo
-- S3 호환 스토리지 (미구현)
 
 ## 3. 핵심 아키텍처
 
@@ -211,7 +210,6 @@ Phase 1(Foundation)부터 Phase 4(Dashboard)까지와 Phase 5의 예약 발송, 
 - API·Worker Dockerfile
 - 멤버 초대·관리
 - 과금 시스템
-- S3 호환 스토리지
 - SDK npm 배포
 
 ## 12. Claude Code 작업 지침
