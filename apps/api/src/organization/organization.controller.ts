@@ -4,13 +4,14 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { RolesGuard } from '../auth/roles.guard.js';
 import { SECURITY } from '../swagger.js';
 import { OrganizationService } from './organization.service.js';
 
 @ApiTags('Organization')
 @ApiBearerAuth(SECURITY.clerk)
 @Controller('v1')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, RolesGuard)
 export class OrganizationController {
   constructor(private readonly organizations: OrganizationService) {}
 
@@ -20,7 +21,7 @@ export class OrganizationController {
     return this.organizations.getMe(tenant);
   }
 
-  @ApiOperation({ summary: '조직 이름 변경 (소유자·관리자)' })
+  @ApiOperation({ summary: '조직 이름 변경 (관리자)' })
   @Patch('organization')
   rename(
     @CurrentTenant() tenant: TenantContext,

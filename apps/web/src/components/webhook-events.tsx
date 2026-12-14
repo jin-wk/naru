@@ -5,6 +5,7 @@ import { REASONS } from '../lib/campaign';
 import { formatDate } from '../lib/format';
 import { queryKeys, useWebhookEvents } from '../lib/queries';
 import type { WebhookEndpoint, WebhookEvent } from '../lib/types';
+import { AdminOnly } from './admin-only';
 import { CHANNEL_NAMES } from './icons';
 import { StatusBadge } from './status';
 import { Badge, Button, EmptyState, ErrorMessage, Loading, Modal } from './ui';
@@ -112,13 +113,15 @@ export function WebhookEventsPanel({
                 </Link>
               )}
               {event.status === 'FAILED' && (
-                <Button
-                  variant="secondary"
-                  disabled={redeliver.isPending}
-                  onClick={() => redeliver.mutate(event.id)}
-                >
-                  재전송
-                </Button>
+                <AdminOnly>
+                  <Button
+                    variant="secondary"
+                    disabled={redeliver.isPending}
+                    onClick={() => redeliver.mutate(event.id)}
+                  >
+                    재전송
+                  </Button>
+                </AdminOnly>
               )}
             </div>
           </li>

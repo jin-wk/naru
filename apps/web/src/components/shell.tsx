@@ -1,9 +1,11 @@
 import {
+  OrganizationSwitcher,
   SignedIn,
   SignedOut,
   SignInButton,
   UserButton,
   useAuth,
+  useOrganization,
   useUser,
 } from '@clerk/clerk-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -67,11 +69,11 @@ export function Shell() {
   );
 }
 
-/** 사용자가 바뀌면 캐시를 새로 만들어, 이전 사용자의 데이터가 남지 않게 한다. */
+/** 사용자나 활성 조직이 바뀌면 캐시를 새로 만들어, 이전 데이터가 남지 않게 한다. */
 function PerUser() {
-  const { userId } = useAuth();
+  const { userId, orgId } = useAuth();
 
-  return <Dashboard key={userId} />;
+  return <Dashboard key={`${userId}:${orgId ?? 'personal'}`} />;
 }
 
 function Dashboard() {
@@ -113,12 +115,7 @@ const TABS = [
   { to: '/projects/$projectId/webhooks', label: 'Webhook', icon: WebhookIcon },
 ] as const;
 
-const ROLES: Record<string, string> = {
-  OWNER: '소유자',
-  ADMIN: '관리자',
-  MEMBER: '멤버',
-  VIEWER: '뷰어',
-};
+const ROLES: Record<string, string> = { ADMIN: '관리자', MEMBER: '멤버' };
 
 const navClass =
   'flex items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium';
@@ -131,13 +128,14 @@ function Sidebar() {
   const projects = useProjects();
   const me = useMe();
   const { user } = useUser();
+  const { organization } = useOrganization();
   const [settings, setSettings] = useState(false);
   // 사용자 이름(없으면 이메일), 이름이 있을 때만 이메일, 그리고 조직과 역할을 보여 준다.
   const email = user?.primaryEmailAddress?.emailAddress;
   const name = user?.fullName || user?.username || undefined;
-  const orgLabel = me.data
-    ? `${me.data.organization.name} · ${ROLES[me.data.role] ?? me.data.role}`
-    : undefined;
+  // 팀 조직의 이름은 Clerk이 관리하고 위의 전환 버튼에 보인다. 여기서는 역할만 보여 준다.
+  const role = me.data ? (ROLES[me.data.role] ?? me.data.role) : undefined;
+  const orgLabel = me.data && !organization ? `${me.data.organization.name} · ${role}` : role;
 
   return (
     <aside className="flex flex-col gap-4 border-line bg-canvas p-4 max-md:border-b md:sticky md:top-0 md:h-screen md:w-56 md:shrink-0 md:border-r">
@@ -149,6 +147,25 @@ function Sidebar() {
           <UserButton />
         </span>
       </div>
+
+      {/* 조직 생성, 전환, 멤버 초대와 역할(admin/member) 변경은 Clerk 화면에서 한다. */}
+      <OrganizationSwitcher
+        afterCreateOrganizationUrl="/"
+        afterLeaveOrganizationUrl="/"
+        afterSelectOrganizationUrl="/"
+        afterSelectPersonalUrl="/"
+        appearance={{
+          elements: {
+            rootBox: { width: '100%' },
+            organizationSwitcherTrigger: {
+              width: '100%',
+              justifyContent: 'space-between',
+              border: '1px solid var(--color-line)',
+              padding: '0.375rem 0.625rem',
+            },
+          },
+        }}
+      />
 
       <div className="block space-y-1.5">
         <span className="text-xs text-muted">프로젝트</span>
@@ -207,9 +224,10 @@ function Sidebar() {
         {(name || email) && (
           <button
             type="button"
-            title="조직 설정"
+            title={organization ? undefined : '조직 설정'}
+            disabled={Boolean(organization)}
             onClick={() => setSettings(true)}
-            className="min-w-0 flex-1 rounded-md px-1 py-0.5 text-left text-sm hover:bg-raised"
+            className="min-w-0 flex-1 rounded-md px-1 py-0.5 text-left text-sm enabled:hover:bg-raised"
           >
             <span className="block truncate font-medium" title={name ?? email}>
               {name ?? email}

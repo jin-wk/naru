@@ -146,7 +146,7 @@ Backend는 도메인 중심으로 구성한다.
 
 API 모듈은 `apps/api/src`, Worker 모듈은 `apps/worker/src`의 도메인 폴더를 기준으로 한다.
 
-멤버 초대·관리(MemberModule)와 과금(BillingModule)은 미구현이다.
+멤버 초대와 역할(admin, member)은 Clerk Organizations가 처리한다. 과금(BillingModule)은 미구현이다.
 
 API와 Worker에서 필요한 도메인 로직은 공유하되 실행 환경에 종속되는 코드는 분리한다.
 
@@ -207,7 +207,6 @@ Phase 1(Foundation)부터 Phase 4(Dashboard)까지와 Phase 5의 예약 발송, 
 
 남은 항목:
 
-- 멤버 초대·관리
 - 과금 시스템
 - SDK npm 배포
 

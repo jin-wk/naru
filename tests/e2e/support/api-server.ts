@@ -9,7 +9,7 @@ import { type NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../../apps/api/dist/app.module.js';
 import { ClerkAuthGuard } from '../../../apps/api/dist/auth/clerk-auth.guard.js';
-import { resolveTenant } from '../../../apps/api/dist/auth/tenant.js';
+import { clerkOrgFrom, resolveTenant } from '../../../apps/api/dist/auth/tenant.js';
 
 let prisma: PrismaService;
 const fakeClerkGuard = {
@@ -22,7 +22,15 @@ const fakeClerkGuard = {
       throw AppException.unauthorized('Missing x-test-user (e2e fake auth)');
     }
 
-    request.tenant = await resolveTenant(prisma, String(userId));
+    // 실제 토큰의 조직 claim 모양을 만들어 진짜 파서를 거친다. x-test-token-version: 1 이면 v1 모양이다.
+    const orgId = request.headers['x-test-org'];
+    const role = request.headers['x-test-org-role'] ?? 'member';
+    const claims =
+      request.headers['x-test-token-version'] === '1'
+        ? { org_id: orgId, org_role: `org:${role}` }
+        : { o: orgId ? { id: orgId, rol: role } : undefined };
+
+    request.tenant = await resolveTenant(prisma, String(userId), clerkOrgFrom(claims));
 
     return true;
   },

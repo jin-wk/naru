@@ -21,13 +21,14 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { RolesGuard } from '../auth/roles.guard.js';
 import { SECURITY } from '../swagger.js';
 import { ChannelService } from './channel.service.js';
 
 @ApiTags('Channels')
 @ApiBearerAuth(SECURITY.clerk)
 @Controller('v1/channels')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, RolesGuard)
 export class ChannelController {
   constructor(private readonly channels: ChannelService) {}
 

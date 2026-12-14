@@ -23,6 +23,7 @@ import { idempotencyScenarios } from './scenarios/idempotency.ts';
 import { manualRetryScenarios } from './scenarios/manual-retry.ts';
 import { projectScenarios } from './scenarios/projects.ts';
 import { providerRateLimitScenario } from './scenarios/provider-rate-limit.ts';
+import { roleScenarios } from './scenarios/roles.ts';
 import { scheduledScenarios } from './scenarios/scheduled.ts';
 import { smtpScenarios } from './scenarios/smtp.ts';
 import { templateScenarios } from './scenarios/templates.ts';
@@ -74,6 +75,7 @@ async function featureScenarios(h: Harness) {
   await apiRateLimitScenarios(h);
   await channelScenarios(h);
   await projectScenarios(h);
+  await roleScenarios(h);
 }
 
 /** 모든 시나리오가 끝난 뒤 처리 중으로 남은 것이 없어야 한다. */

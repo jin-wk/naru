@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
+import { AdminOnly } from '../components/admin-only';
 import { PlusIcon } from '../components/icons';
 import {
   Button,
@@ -23,11 +24,13 @@ export function ProjectsPage() {
   const [editing, setEditing] = useState<Project | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
   const role = useMe().data?.role;
-  const manageable = role === 'OWNER' || role === 'ADMIN';
+  const manageable = role === 'ADMIN';
   const newButton = (
-    <Button onClick={() => setCreating(true)}>
-      <PlusIcon />새 프로젝트
-    </Button>
+    <AdminOnly>
+      <Button onClick={() => setCreating(true)}>
+        <PlusIcon />새 프로젝트
+      </Button>
+    </AdminOnly>
   );
 
   return (

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';
+import { AdminOnly } from '../components/admin-only';
 import { PlusIcon } from '../components/icons';
 import { Quickstart } from '../components/quickstart';
 import { SecretReveal } from '../components/secret-reveal';
@@ -52,14 +53,16 @@ function ApiKeys({ projectId }: { projectId: string }) {
   });
 
   const issueButton = (
-    <Button
-      onClick={() => {
-        create.reset();
-        setIssuing(true);
-      }}
-    >
-      <PlusIcon />키 발급
-    </Button>
+    <AdminOnly>
+      <Button
+        onClick={() => {
+          create.reset();
+          setIssuing(true);
+        }}
+      >
+        <PlusIcon />키 발급
+      </Button>
+    </AdminOnly>
   );
 
   return (
@@ -115,17 +118,19 @@ function ApiKeys({ projectId }: { projectId: string }) {
                   <td className="whitespace-nowrap text-muted">{formatDate(apiKey.expiresAt)}</td>
                   <td className="text-right">
                     {!apiKey.revokedAt && (
-                      <Button
-                        variant="danger"
-                        disabled={revoke.isPending}
-                        onClick={() => {
-                          if (window.confirm(`"${apiKey.name}" 키를 폐기할까요?`)) {
-                            revoke.mutate(apiKey.id);
-                          }
-                        }}
-                      >
-                        폐기
-                      </Button>
+                      <AdminOnly>
+                        <Button
+                          variant="danger"
+                          disabled={revoke.isPending}
+                          onClick={() => {
+                            if (window.confirm(`"${apiKey.name}" 키를 폐기할까요?`)) {
+                              revoke.mutate(apiKey.id);
+                            }
+                          }}
+                        >
+                          폐기
+                        </Button>
+                      </AdminOnly>
                     )}
                   </td>
                 </tr>

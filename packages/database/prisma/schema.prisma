@@ -16,10 +16,8 @@ datasource db {
 // ───────── Enums ─────────
 
 enum MemberRole {
-  OWNER
   ADMIN
   MEMBER
-  VIEWER
 
   @@map("member_role")
 }

@@ -2,6 +2,7 @@ import type { ChannelType, UpdateChannelInput } from '@naru/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';
+import { AdminOnly } from '../components/admin-only';
 import {
   ConfigFields,
   CredentialFields,
@@ -54,10 +55,12 @@ function Channels({ projectId }: { projectId: string }) {
   const editing = channels.data?.data.find((channel) => channel.id === editingId);
   const [creating, setCreating] = useState(false);
   const newButton = (
-    <Button onClick={() => setCreating(true)}>
-      <PlusIcon />
-      채널 추가
-    </Button>
+    <AdminOnly>
+      <Button onClick={() => setCreating(true)}>
+        <PlusIcon />
+        채널 추가
+      </Button>
+    </AdminOnly>
   );
 
   const toggle = useMutation({
@@ -137,29 +140,35 @@ function Channels({ projectId }: { projectId: string }) {
                     {formatRelative(health.get(channel.id)?.lastAcceptedAt ?? null)}
                   </td>
                   <td className="whitespace-nowrap text-right">
-                    <Button variant="ghost" onClick={() => setEditingId(channel.id)}>
-                      수정
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={toggle.isPending}
-                      onClick={() => toggle.mutate(channel)}
-                    >
-                      {channel.enabled ? '중지' : '사용'}
-                    </Button>
-                    <Button
-                      variant="danger"
-                      disabled={remove.isPending}
-                      onClick={() => {
-                        const question = `"${channel.name}" 채널을 삭제할까요? 대기 중인 발송은 실패 처리됩니다.`;
+                    <AdminOnly>
+                      <Button variant="ghost" onClick={() => setEditingId(channel.id)}>
+                        수정
+                      </Button>
+                    </AdminOnly>
+                    <AdminOnly>
+                      <Button
+                        variant="ghost"
+                        disabled={toggle.isPending}
+                        onClick={() => toggle.mutate(channel)}
+                      >
+                        {channel.enabled ? '중지' : '사용'}
+                      </Button>
+                    </AdminOnly>
+                    <AdminOnly>
+                      <Button
+                        variant="danger"
+                        disabled={remove.isPending}
+                        onClick={() => {
+                          const question = `"${channel.name}" 채널을 삭제할까요? 대기 중인 발송은 실패 처리됩니다.`;
 
-                        if (window.confirm(question)) {
-                          remove.mutate(channel.id);
-                        }
-                      }}
-                    >
-                      삭제
-                    </Button>
+                          if (window.confirm(question)) {
+                            remove.mutate(channel.id);
+                          }
+                        }}
+                      >
+                        삭제
+                      </Button>
+                    </AdminOnly>
                   </td>
                 </tr>
               ))}

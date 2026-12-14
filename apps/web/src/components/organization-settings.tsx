@@ -3,14 +3,12 @@ import { useApi } from '../lib/api';
 import { queryKeys, useMe } from '../lib/queries';
 import { Button, ErrorMessage, Modal, TextField } from './ui';
 
-const CAN_EDIT = ['OWNER', 'ADMIN'];
-
-/** 조직 이름을 보고 바꾼다. 소유자와 관리자만 저장할 수 있다. */
+/** 개인 조직의 이름을 보고 바꾼다. 팀 조직의 이름은 Clerk에서 관리한다. */
 export function OrganizationSettings({ onClose }: { onClose: () => void }) {
   const api = useApi();
   const client = useQueryClient();
   const me = useMe();
-  const editable = me.data ? CAN_EDIT.includes(me.data.role) : false;
+  const editable = me.data?.role === 'ADMIN';
 
   const save = useMutation({
     mutationFn: (name: string) =>
@@ -40,7 +38,7 @@ export function OrganizationSettings({ onClose }: { onClose: () => void }) {
             disabled={!editable}
           />
           {!editable && (
-            <p className="text-xs text-muted">소유자와 관리자만 조직 이름을 바꿀 수 있습니다.</p>
+            <p className="text-xs text-muted">관리자만 조직 이름을 바꿀 수 있습니다.</p>
           )}
           <ErrorMessage error={save.error} />
           <Button type="submit" disabled={!editable || save.isPending}>

@@ -23,13 +23,14 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { RolesGuard } from '../auth/roles.guard.js';
 import { SECURITY } from '../swagger.js';
 import { WebhookService } from './webhook.service.js';
 
 @ApiTags('Webhooks')
 @ApiBearerAuth(SECURITY.clerk)
 @Controller('v1/webhooks')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, RolesGuard)
 export class WebhookController {
   constructor(private readonly webhooks: WebhookService) {}
 

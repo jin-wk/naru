@@ -81,12 +81,7 @@ export class ProjectService {
     });
   }
 
-  /** 프로젝트 수정·삭제는 소유자와 관리자만 한다. */
   private async assertManageable(tenant: TenantContext, projectId: string): Promise<void> {
-    if (tenant.role !== 'OWNER' && tenant.role !== 'ADMIN') {
-      throw AppException.forbidden('Only owners and admins can change projects');
-    }
-
     await assertProjectInOrganization(this.prisma, tenant.organizationId, projectId);
   }
 }

@@ -6,7 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppException } from '../common/app-exception.js';
 import type { ApiEnv } from '../config/env.js';
 import type { AuthedRequest } from './auth.types.js';
-import { resolveTenant } from './tenant.js';
+import { clerkOrgFrom, resolveTenant } from './tenant.js';
 
 /** 대시보드용 인증: Clerk JWT를 검증하고 사용자의 조직(Tenant)을 요청에 붙인다. */
 @Injectable()
@@ -35,16 +35,15 @@ export class ClerkAuthGuard implements CanActivate {
       throw AppException.unauthorized('Missing bearer token');
     }
 
-    let userId: string;
+    let payload: Awaited<ReturnType<typeof verifyToken>>;
 
     try {
-      const payload = await verifyToken(header.slice(7), { secretKey });
-      userId = payload.sub;
+      payload = await verifyToken(header.slice(7), { secretKey });
     } catch {
       throw AppException.unauthorized('Invalid token');
     }
 
-    request.tenant = await resolveTenant(this.prisma, userId);
+    request.tenant = await resolveTenant(this.prisma, payload.sub, clerkOrgFrom(payload));
 
     return true;
   }

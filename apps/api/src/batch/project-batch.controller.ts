@@ -20,6 +20,7 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { MinRole, RolesGuard } from '../auth/roles.guard.js';
 import { assertProjectInOrganization } from '../common/project.js';
 import { IDEMPOTENCY_API_HEADER, parseIdempotencyKey } from '../message/idempotency-header.js';
 import type { MessageScope } from '../message/message.service.js';
@@ -30,7 +31,7 @@ import { BatchService } from './batch.service.js';
 @ApiTags('Dashboard Batches')
 @ApiBearerAuth(SECURITY.clerk)
 @Controller('v1/projects/:projectId/batches')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, RolesGuard)
 export class ProjectBatchController {
   constructor(
     private readonly batches: BatchService,
@@ -39,6 +40,7 @@ export class ProjectBatchController {
 
   @ApiOperation({ summary: '대시보드에서 대량 발송 (비동기, 202)' })
   @ApiHeader(IDEMPOTENCY_API_HEADER)
+  @MinRole('MEMBER')
   @Post()
   @HttpCode(202)
   async create(
@@ -75,6 +77,7 @@ export class ProjectBatchController {
   }
 
   @ApiOperation({ summary: '예약한 대량 발송 취소 (예약 시각 전에만)' })
+  @MinRole('MEMBER')
   @Post(':batchId/cancel')
   @HttpCode(200)
   async cancel(

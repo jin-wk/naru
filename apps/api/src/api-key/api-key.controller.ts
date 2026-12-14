@@ -4,13 +4,14 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { RolesGuard } from '../auth/roles.guard.js';
 import { SECURITY } from '../swagger.js';
 import { ApiKeyService } from './api-key.service.js';
 
 @ApiTags('API Keys')
 @ApiBearerAuth(SECURITY.clerk)
 @Controller('v1/projects/:projectId/api-keys')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, RolesGuard)
 export class ApiKeyController {
   constructor(private readonly apiKeys: ApiKeyService) {}
 

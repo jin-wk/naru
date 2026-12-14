@@ -2,6 +2,7 @@ import type { WebhookEventType } from '@naru/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';
+import { AdminOnly } from '../components/admin-only';
 import { PlusIcon } from '../components/icons';
 import { SecretReveal } from '../components/secret-reveal';
 import {
@@ -67,15 +68,17 @@ function Webhooks({ projectId }: { projectId: string }) {
   });
 
   const addButton = (
-    <Button
-      onClick={() => {
-        create.reset();
-        setCreating(true);
-      }}
-    >
-      <PlusIcon />
-      Webhook 추가
-    </Button>
+    <AdminOnly>
+      <Button
+        onClick={() => {
+          create.reset();
+          setCreating(true);
+        }}
+      >
+        <PlusIcon />
+        Webhook 추가
+      </Button>
+    </AdminOnly>
   );
 
   return (
@@ -133,30 +136,34 @@ function Webhooks({ projectId }: { projectId: string }) {
                     <Button variant="ghost" onClick={() => setViewingId(endpoint.id)}>
                       전달 이력
                     </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        update.reset();
-                        setEditing(endpoint);
-                      }}
-                    >
-                      수정
-                    </Button>
-                    <Button
-                      variant="danger"
-                      disabled={remove.isPending}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `${endpoint.url}\n\n삭제할까요? 대기 중인 이벤트는 보내지 않고, 이 화면에서 이력을 볼 수 없게 됩니다.`,
-                          )
-                        ) {
-                          remove.mutate(endpoint.id);
-                        }
-                      }}
-                    >
-                      삭제
-                    </Button>
+                    <AdminOnly>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          update.reset();
+                          setEditing(endpoint);
+                        }}
+                      >
+                        수정
+                      </Button>
+                    </AdminOnly>
+                    <AdminOnly>
+                      <Button
+                        variant="danger"
+                        disabled={remove.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `${endpoint.url}\n\n삭제할까요? 대기 중인 이벤트는 보내지 않고, 이 화면에서 이력을 볼 수 없게 됩니다.`,
+                            )
+                          ) {
+                            remove.mutate(endpoint.id);
+                          }
+                        }}
+                      >
+                        삭제
+                      </Button>
+                    </AdminOnly>
                   </td>
                 </tr>
               ))}

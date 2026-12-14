@@ -7,7 +7,7 @@
 
 | 영역 | 내용 |
 |---|---|
-| 인증 | 대시보드: Clerk JWT, 첫 로그인 시 개인 Organization 자동 생성(동시 요청에도 1개만 생성). SDK: API Key (`nr_live_<prefix>_<secret>`) |
+| 인증 | 대시보드: Clerk JWT, 첫 로그인 시 개인 Organization 자동 생성(동시 요청에도 1개만 생성). 팀 조직은 Clerk Organizations를 씀([조직과 멤버](#조직과-멤버)). SDK: API Key (`nr_live_<prefix>_<secret>`) |
 | API Key | 원문은 발급 시 한 번만 반환, DB에는 prefix와 SHA-256만 저장, `timingSafeEqual` 비교, 폐기·만료 |
 | 채널 | Email/Slack/Discord/Telegram, 자격 증명은 AES-256-GCM 암호화 저장(`keyVersion`) |
 | 발송 | `POST /v1/messages`는 한 트랜잭션에 Message·Delivery·OutboxEvent를 저장하고 202 반환 |
@@ -143,7 +143,21 @@ const valid =
 | 목록 필터 | 상태, 채널, 검색어(ID·제목·본문·받는 사람) |
 | Webhook 화면 | 받을 주소 등록(서명 secret은 한 번만 표시)·수정(secret 유지)·삭제, 전달 이력, 실패한 이벤트 재전송, 서명 검증 예제. 테스트 전송은 아직 없음 |
 
-멤버 초대 기능은 없습니다.
+## 조직과 멤버
+
+초대, 수락, 내보내기, 관리자 지정, 조직 전환은 Clerk Organizations가 처리합니다. Clerk 대시보드에서 Organizations를 켜고 개인 계정을 허용해야 합니다. 끄면 개인 조직의 데이터에 들어갈 수 없습니다.
+
+| 역할 | 할 수 있는 일 |
+| --- | --- |
+| `ADMIN` | 채널, API Key, Webhook, 프로젝트, 조직 설정과 아래 전부 |
+| `MEMBER` | 조회, 발송, 템플릿, 캠페인 |
+
+- 팀 조직의 역할은 Clerk의 `admin`, `member`를 그대로 따릅니다. 개인 조직의 본인은 `ADMIN`입니다.
+- 요청의 조직은 세션 토큰의 활성 조직입니다. 없으면 개인 조직입니다.
+- 역할 검사는 `RolesGuard`가 합니다. `@MinRole`이 없으면 `GET`은 `MEMBER`, 나머지는 `ADMIN`이 필요합니다.
+- 팀 조직은 새로 만들어지며 개인 조직의 프로젝트는 옮겨지지 않습니다.
+- Clerk에서 내보낸 사람은 토큰에 조직이 없어 접근할 수 없습니다. Naru의 멤버 행은 남습니다.
+- 월 발송 상한은 조직마다 따로입니다.
 
 ## 예약 발송
 

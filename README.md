@@ -102,6 +102,7 @@ type SendMessageResult =
 ## 로컬 실행
 
 Node.js 22 이상, pnpm 12, Docker, Clerk 개발용 계정이 필요합니다.
+Clerk 대시보드에서 Organizations를 켜고 개인 계정(Personal accounts)을 허용해 두세요. 팀 조직과 초대에 씁니다.
 
 ```sh
 pnpm install
@@ -158,6 +159,6 @@ tests/         단위 테스트와 E2E
 ## 한계
 
 - 실제 발송은 Email(Resend, SMTP)과 Slack만 확인했습니다. Discord와 Telegram은 로컬 서버로 요청 형식만 확인했습니다.
-- Slack DM, 멤버 초대, 결제 기능은 없습니다.
+- Slack DM과 결제 기능은 없습니다.
 - 계속 실패하는 채널을 차단하는 기능(Circuit Breaker)은 Worker마다 따로 동작합니다. 한 Worker가 차단해도 다른 Worker는 모릅니다.
 - 요청 한도와 월 상한의 기본값은 추정치입니다.

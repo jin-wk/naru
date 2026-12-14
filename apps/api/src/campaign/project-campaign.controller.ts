@@ -24,6 +24,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { MinRole, RolesGuard } from '../auth/roles.guard.js';
 import { assertProjectInOrganization } from '../common/project.js';
 import type { MessageScope } from '../message/message.service.js';
 import { SECURITY } from '../swagger.js';
@@ -33,7 +34,7 @@ import { CampaignService } from './campaign.service.js';
 @ApiTags('Dashboard Campaigns')
 @ApiBearerAuth(SECURITY.clerk)
 @Controller('v1/projects/:projectId/campaigns')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, RolesGuard)
 export class ProjectCampaignController {
   constructor(
     private readonly campaigns: CampaignService,
@@ -41,6 +42,7 @@ export class ProjectCampaignController {
   ) {}
 
   @ApiOperation({ summary: '반복 발송(캠페인) 만들기' })
+  @MinRole('MEMBER')
   @Post()
   async create(
     @CurrentTenant() tenant: TenantContext,
@@ -71,6 +73,7 @@ export class ProjectCampaignController {
   }
 
   @ApiOperation({ summary: '캠페인 수정/중지/재개. 다음 실행부터 반영된다' })
+  @MinRole('MEMBER')
   @Patch(':campaignId')
   async update(
     @CurrentTenant() tenant: TenantContext,
@@ -82,6 +85,7 @@ export class ProjectCampaignController {
   }
 
   @ApiOperation({ summary: '캠페인 삭제 (실행 기록도 함께 지운다)' })
+  @MinRole('MEMBER')
   @Delete(':campaignId')
   @HttpCode(204)
   async remove(

@@ -20,6 +20,7 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger
 import { CurrentTenant } from '../auth/auth.decorators.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { ClerkAuthGuard } from '../auth/clerk-auth.guard.js';
+import { MinRole, RolesGuard } from '../auth/roles.guard.js';
 import { assertProjectInOrganization } from '../common/project.js';
 import { SECURITY } from '../swagger.js';
 import { IDEMPOTENCY_API_HEADER, parseIdempotencyKey } from './idempotency-header.js';
@@ -29,7 +30,7 @@ import { type MessageScope, MessageService } from './message.service.js';
 @ApiTags('Dashboard Messages')
 @ApiBearerAuth(SECURITY.clerk)
 @Controller('v1/projects/:projectId/messages')
-@UseGuards(ClerkAuthGuard)
+@UseGuards(ClerkAuthGuard, RolesGuard)
 export class ProjectMessageController {
   constructor(
     private readonly messages: MessageService,
@@ -38,6 +39,7 @@ export class ProjectMessageController {
 
   @ApiOperation({ summary: '대시보드에서 메시지 발송 (비동기, 202)' })
   @ApiHeader(IDEMPOTENCY_API_HEADER)
+  @MinRole('MEMBER')
   @Post()
   @HttpCode(202)
   async create(
@@ -72,6 +74,7 @@ export class ProjectMessageController {
   }
 
   @ApiOperation({ summary: '최종 실패한 Delivery 수동 재시도' })
+  @MinRole('MEMBER')
   @Post(':messageId/retry')
   @HttpCode(202)
   async retry(
@@ -83,6 +86,7 @@ export class ProjectMessageController {
   }
 
   @ApiOperation({ summary: '예약 발송 취소 (예약 시각 전에만)' })
+  @MinRole('MEMBER')
   @Post(':messageId/cancel')
   @HttpCode(200)
   async cancel(
