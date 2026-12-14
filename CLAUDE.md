@@ -207,7 +207,6 @@ Phase 1(Foundation)부터 Phase 4(Dashboard)까지와 Phase 5의 예약 발송, 
 
 남은 항목:
 
-- API·Worker Dockerfile
 - 멤버 초대·관리
 - 과금 시스템
 - SDK npm 배포

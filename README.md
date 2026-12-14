@@ -120,6 +120,25 @@ API 문서(Swagger UI)는 `http://localhost:3000/docs`에서 볼 수 있습니�
 | `pnpm e2e` | 빌드 후 장애 주입 E2E (전용 DB 준비 필요, 방법은 `tests/e2e/run.ts` 상단) |
 | `pnpm check` / `pnpm check:fix` | Biome 린트·포맷 |
 
+## 컨테이너 이미지
+
+`Dockerfile` 하나에서 `--target`으로 고릅니다. 빌드 컨텍스트는 저장소 루트입니다.
+
+```sh
+docker build --target migrate -t naru-migrate .
+docker build --target api -t naru-api .
+docker build --target worker -t naru-worker .
+
+docker run --rm --env-file prod.env naru-migrate           # 배포마다 앱보다 먼저 한 번
+docker run -d --env-file prod.env -p 3000:3000 naru-api
+docker run -d --env-file prod.env -p 3001:3001 naru-worker
+```
+
+- 값은 `.env.example`을 따릅니다. `DATABASE_URL`, `ENCRYPTION_KEY`, `VALKEY_URL`(API와 Worker), `DIRECT_URL`(마이그레이션)이 기본이고, 대시보드를 쓰려면 Clerk 키와 `WEB_ORIGIN`도 필요합니다.
+- 컨테이너 안의 `localhost`는 컨테이너 자신입니다. DB와 Valkey 주소를 그에 맞게 바꿔야 합니다.
+- 이미지는 `NODE_ENV=production`이라 Swagger UI가 꺼져 있습니다. 켜려면 `SWAGGER_ENABLED=true`.
+- 마이그레이션은 API 부팅에 넣지 않았습니다. 인스턴스가 여러 개면 동시에 실행되고, 재시작할 때마다 스키마가 바뀔 수 있습니다.
+
 ## 저장소 구조
 
 ```text

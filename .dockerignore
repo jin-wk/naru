@@ -1,0 +1,12 @@
+# 시크릿(.env)과 호스트에서 만든 산출물은 이미지에 넣지 않는다.
+.git
+.env
+.env.*
+.claude
+.turbo
+**/.turbo
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+packages/database/src/generated
+**/*.env
