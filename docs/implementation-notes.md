@@ -18,7 +18,7 @@
 
 | 인증 | 엔드포인트 |
 |---|---|
-| Clerk | `GET /v1/me`, `POST·GET /v1/projects`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/projects/:projectId/messages`(발송·조회·재시도·예약 취소), `/v1/templates`, `GET /v1/analytics/usage`, `/v1/webhooks`, `/v1/projects/:projectId/batches`, `/v1/projects/:projectId/campaigns` |
+| Clerk | `GET /v1/me`, `PATCH /v1/organization`, `POST·GET /v1/projects`, `PATCH·DELETE /v1/projects/:id`, `POST·GET·DELETE /v1/projects/:id/api-keys`, `POST·GET /v1/channels`, `PATCH·DELETE /v1/channels/:id`, `/v1/projects/:projectId/messages`(발송·조회·재시도·예약 취소), `/v1/templates`, `GET /v1/analytics/usage`, `GET /v1/analytics/quota`, `/v1/webhooks`, `/v1/projects/:projectId/batches`, `/v1/projects/:projectId/campaigns` |
 | API Key | `POST /v1/messages`, `GET /v1/messages`(커서 페이지네이션), `GET /v1/messages/:id`(시도 이력 포함), `POST /v1/messages/:id/retry`, `POST /v1/messages/:id/cancel`, `/v1/batches`(대량 발송), `GET /v1/usage` |
 
 ## 기본 발송 검증
@@ -70,6 +70,7 @@ Provider 대신 로컬 HTTP sink(`tests/e2e/support/sink.ts`)를 사용해 처�
 |---|---|
 | `POST /v1/webhooks` | 등록(`projectId`, `url`, `events`). 서명 secret은 이 응답에서만 반환 |
 | `GET /v1/webhooks?projectId=` | 목록 |
+| `PATCH /v1/webhooks/:id` | 수정(서명 secret 유지) |
 | `DELETE /v1/webhooks/:id` | 삭제(soft delete, 이력 유지) |
 | `GET /v1/webhooks/:id/events` | 전달 이력(커서 페이지네이션) |
 | `POST /v1/webhooks/events/:eventId/redeliver` | 최종 실패한 이벤트 재전송 |
@@ -131,7 +132,7 @@ const valid =
 | 영역 | 내용 |
 |---|---|
 | 웹 | React 19 + TanStack Router/Query + Tailwind CSS 4, Pretendard(직접 호스팅). 로그인 전 소개 화면, 다크 테마 사이드바 대시보드, 개요 지표와 차트, 생성·수정은 옆 패널, 채널별 전달 경로 표시, 좁은 화면 대응 |
-| 프로젝트 | 생성·목록 |
+| 프로젝트 | 생성·목록·수정·삭제 |
 | API Key | 발급(원문은 한 번만 표시)·목록·폐기 |
 | 채널 | 타입별 입력 폼, 수정, 자격 증명 교체, 사용 중지, 삭제 |
 | 채널 API | `PATCH /v1/channels/:id`, `DELETE /v1/channels/:id`(soft delete, 이름 재사용 가능). 중지·삭제한 채널의 대기 중 Delivery는 보내지 않고 `FAILED`(`CHANNEL_DISABLED`) 처리 |

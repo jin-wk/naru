@@ -37,7 +37,7 @@ Naru는 Email, Slack, Discord, Telegram 등 여러 채널을 통합 관리하고
 
 ### Messaging Providers
 
-- Email: Resend
+- Email: Resend / SMTP
 - Slack: Webhook / Bot API
 - Discord: Webhook / Bot API
 - Telegram: Bot API
@@ -47,7 +47,7 @@ Naru는 Email, Slack, Discord, Telegram 등 여러 채널을 통합 관리하고
 - Docker
 - pnpm
 - Turborepo
-- S3 호환 스토리지
+- S3 호환 스토리지 (미구현)
 
 ## 3. 핵심 아키텍처
 
@@ -75,39 +75,19 @@ API와 Worker는 동일한 도메인 및 비즈니스 로직을 공유하지만 
 
 ### Queue 설계
 
-Valkey + BullMQ를 비동기 작업 처리의 핵심으로 사용한다.
-
-주요 작업:
-
-- 메시지 발송
-- 재시도
-- 예약 발송
-- 대량 발송
-- Webhook 이벤트 전달
+Valkey + BullMQ를 비동기 작업 처리에 사용한다. 발송 큐는 Provider별로 나누고, Webhook 전달은 별도 큐를 쓴다.
 
 Queue와 Worker의 동시성은 Provider별 Rate Limit과 서비스 정책을 고려해 제어한다.
 
-BullMQ의 재시도, 지연 작업, 동시성 제어 기능을 활용한다.
+발송 재시도와 예약 발송은 BullMQ의 재시도·지연 작업을 쓰지 않는다(`attempts: 1`). 다음 시각을 PostgreSQL의 Outbox `availableAt`에 저장해, Valkey가 비워져도 예정이 남게 한다. BullMQ 지연 작업은 Circuit Breaker가 발송을 잠시 미룰 때만 쓴다.
 
 Valkey는 영구 데이터 저장소가 아니다. 메시지 원본, 발송 상태, 발송 시도 이력은 PostgreSQL에 저장한다.
 
+큐와 Outbox의 상세 설계는 `docs/03-queue-outbox.md`를 따른다.
+
 ## 4. 데이터 모델
 
-초기 핵심 도메인:
-
-- Organization
-- OrganizationMember
-- Project
-- ApiKey
-- Channel
-- Template
-- Message
-- Delivery
-- DeliveryAttempt
-- WebhookEndpoint
-- WebhookEvent
-- IdempotencyKey
-- OutboxEvent
+전체 모델은 `packages/database/prisma/schema.prisma`, 관계는 `docs/06-erd.md`를 기준으로 한다.
 
 ### 주요 설계 원칙
 
@@ -131,12 +111,7 @@ interface MessageProvider {
 }
 ```
 
-초기 Provider:
-
-- EmailProvider
-- SlackProvider
-- DiscordProvider
-- TelegramProvider
+구현된 Provider는 `packages/providers`에 있다. Email은 Resend와 SMTP, 그 밖에 Slack, Discord, Telegram을 지원한다.
 
 Provider별 구현이 서로 의존하지 않도록 한다.
 
@@ -148,7 +123,7 @@ Provider 추가 시 기존 메시지 발송 로직을 수정하지 않고 확장
 
 - API Idempotency
 - Transactional Outbox
-- BullMQ 재시도 및 지수 백오프
+- DB 기반 재시도 및 지수 백오프
 - Provider별 Rate Limit
 - Worker 동시성 제어
 - 발송 Timeout
@@ -170,48 +145,15 @@ BullMQ 작업이 유실되거나 Worker가 중단되는 상황을 고려해 Post
 
 Backend는 도메인 중심으로 구성한다.
 
-주요 API 모듈:
+API 모듈은 `apps/api/src`, Worker 모듈은 `apps/worker/src`의 도메인 폴더를 기준으로 한다.
 
-- AuthModule
-- OrganizationModule
-- ProjectModule
-- ApiKeyModule
-- MemberModule
-- ChannelModule
-- TemplateModule
-- MessageModule
-- DeliveryModule
-- WebhookModule
-- AnalyticsModule
-- BillingModule
-
-Worker 모듈:
-
-- QueueModule
-- OutboxModule
-- MessageProcessor
-- DeliveryProcessor
-- RetryProcessor
-- SchedulerProcessor
-- WebhookProcessor
-- ProviderModule
+멤버 초대·관리(MemberModule)와 과금(BillingModule)은 미구현이다.
 
 API와 Worker에서 필요한 도메인 로직은 공유하되 실행 환경에 종속되는 코드는 분리한다.
 
 ## 8. API 설계
 
-초기 API 후보:
-
-- POST /v1/messages
-- GET /v1/messages
-- GET /v1/messages/:id
-- POST /v1/messages/:id/retry
-- POST /v1/channels
-- GET /v1/channels
-- POST /v1/templates
-- GET /v1/templates
-- POST /v1/webhooks
-- GET /v1/analytics/usage
+엔드포인트 목록은 `docs/implementation-notes.md`와 Swagger UI(`/docs`)를 기준으로 한다.
 
 REST API는 버전 관리한다.
 
@@ -247,6 +189,7 @@ packages/
   contracts/
   providers/
   shared/
+  sdk/
 
 tests/
   unit/
@@ -259,76 +202,21 @@ tests/
 
 공통 타입, 스키마, 유틸리티는 packages에서 관리한다.
 
-## 11. 개발 진행 순서
+## 11. 개발 진행 상황
 
-전체 기능을 한 번에 구현하지 않는다.
+Phase 1(Foundation)부터 Phase 4(Dashboard)까지와 Phase 5의 예약 발송, 대량 발송, 캠페인, SDK, 사용량 제한은 구현되어 있다. 기능 목록은 `docs/07-features.md`를 참고한다.
 
-### Phase 1. Foundation
+남은 항목:
 
-- Monorepo 구성
-- NestJS API 구성
-- React 앱 구성
-- Prisma 및 PostgreSQL 연결
-- Valkey 연결
-- BullMQ 기본 설정
-- Clerk 인증 연동
-- Docker 개발 환경 구성
-
-### Phase 2. Messaging Core
-
-- Organization / Project
-- API Key
-- Channel
-- Message / Delivery
-- Provider Adapter
-- 기본 메시지 발송
-- Worker 처리
-
-### Phase 3. Reliability
-
-- Transactional Outbox
-- Idempotency
-- Retry / Backoff
-- Provider Rate Limit
-- Worker 복구
-- Delivery Attempt
-- Webhook
-
-### Phase 4. Dashboard
-
-- 조직 및 프로젝트 관리
-- 채널 관리
-- 템플릿 관리
-- 메시지 발송 및 조회
-- 발송 이력
-- 사용량 통계
-
-### Phase 5. Advanced
-
-- 예약 발송
-- 대량 발송
-- 캠페인
-- SDK
-- 사용량 제한
+- API·Worker Dockerfile
+- 멤버 초대·관리
 - 과금 시스템
+- S3 호환 스토리지
+- SDK npm 배포
 
 ## 12. Claude Code 작업 지침
 
-처음부터 전체 서비스를 구현하지 않는다.
-
-첫 번째 작업에서는 다음 항목만 진행한다.
-
-1. 프로젝트 전체 디렉터리 구조 설계
-2. CLAUDE.md 및 아키텍처 문서 작성
-3. 데이터베이스 ERD 및 Prisma Schema 설계
-4. Message / Delivery 상태 전이 설계
-5. API와 Worker의 책임 범위 정의
-6. BullMQ Queue 및 Job 구조 설계
-7. Transactional Outbox 처리 방식 설계
-8. Provider Adapter 인터페이스 설계
-9. 단계별 개발 로드맵 작성
-
-설계 결과를 먼저 검토하고 개선한 후 실제 구현을 시작한다.
+전체 기능을 한 번에 구현하지 않는다.
 
 기술 선택에 대한 장단점과 트레이드오프를 설명한다.
 

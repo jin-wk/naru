@@ -5,6 +5,7 @@ erDiagram
   Organization ||--o{ OrganizationMember : has
   Organization ||--o{ Project : owns
   Organization ||--o{ UsageCounter : "월별 발송량"
+  Organization ||--o{ Campaign : owns
   Project ||--o{ ApiKey : has
   Project ||--o{ Channel : has
   Project ||--o{ Template : has

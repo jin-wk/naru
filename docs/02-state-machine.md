@@ -10,7 +10,7 @@ PENDING ──► QUEUED ──► SENDING ──► SENT ──► (DELIVERED)
                           ├─ 일시 실패 ──► RETRY_WAIT ──► QUEUED
                           └─ 영구 실패 · 재시도 소진 ──► FAILED ──(수동 재시도)──► PENDING
 
-PENDING · QUEUED · RETRY_WAIT ──(취소)──► CANCELED
+PENDING · QUEUED ──(예약 시각 전 취소)──► CANCELED
 ```
 
 | 상태 | 의미 |
@@ -24,7 +24,7 @@ PENDING · QUEUED · RETRY_WAIT ──(취소)──► CANCELED
 | FAILED | 최종 실패. 채널이 꺼졌거나 삭제된 경우도 포함 |
 | CANCELED | 발송 전에 취소 |
 
-허용하는 전이는 `packages/shared/src/status.ts`에 정의했습니다.
+허용하는 전이는 `packages/shared/src/status.ts`에 정리했고 단위 테스트로 확인합니다. 실행 중에는 이 표를 호출하지 않고, 아래의 조건부 UPDATE가 잘못된 전이를 막습니다.
 
 ### 중복 발송을 막는 방법
 

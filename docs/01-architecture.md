@@ -39,7 +39,7 @@ API는 요청 한도를 세는 데에만 Valkey를 씁니다. Valkey가 끊기�
 | 선택 | 장점 | 단점 |
 |---|---|---|
 | Modular Monolith | 코드와 트랜잭션을 공유하면서 API와 Worker를 따로 실행 | 모듈 경계를 강제할 장치가 없음 |
-| BullMQ + Valkey | 지연 작업, 동시성, 발송 한도 | Valkey 데이터는 사라질 수 있어 복구 로직(Reconciler)이 필요 |
+| BullMQ + Valkey | 동시성, 발송 한도, 작업 지연(Circuit Breaker) | Valkey 데이터는 사라질 수 있어 복구 로직(Reconciler)이 필요 |
 | Prisma | 타입 안전, 마이그레이션 | `FOR UPDATE SKIP LOCKED`는 직접 SQL로 작성 |
 | Clerk | 로그인과 회원 관리를 직접 만들지 않음 | 외부 서비스에 묶임. 조직 데이터는 자체 테이블에 두고 Clerk ID만 연결 |
 | Outbox 폴링 | 단순함 | 조회 주기만큼의 지연, 일이 없어도 DB를 조회 |
@@ -64,4 +64,4 @@ API는 요청 한도를 세는 데에만 Valkey를 씁니다. Valkey가 끊기�
 }
 ```
 
-에러 코드는 `contracts` 패키지에서 관리합니다. 목록 API는 커서 방식으로 페이지를 나눕니다(`?cursor=&limit=`).
+에러 코드는 `contracts` 패키지에서 관리합니다. 메시지, 대량 발송, 캠페인(실행 기록 포함), Webhook 전달 이력 목록은 커서 방식으로 페이지를 나눕니다(`?cursor=&limit=`).

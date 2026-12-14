@@ -40,7 +40,8 @@ export interface MessageProvider {
 2. 채널 타입을 추가합니다. DB enum이라 마이그레이션이 필요합니다.
 3. 요청 스키마(`contracts`)와 큐 이름을 추가합니다.
 4. `apps/worker/src/provider/provider.registry.ts`에 등록합니다.
-5. 대시보드에 입력 폼을 추가합니다.
+5. 발송 한도를 추가합니다. `apps/worker/src/config/env.ts`의 `RATE_LIMIT_<PROVIDER>_PER_SEC`와 `apps/worker/src/delivery/delivery.workers.ts`의 `RATE_LIMIT_KEY`입니다.
+6. 대시보드에 입력 폼을 추가합니다.
 
 발송 로직(`DeliveryProcessor`)은 바꾸지 않습니다.
 
