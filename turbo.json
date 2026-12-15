@@ -8,6 +8,9 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
+    "@naru/database#typecheck": {
+      "dependsOn": ["^build", "@naru/database#build"]
+    },
     "@naru/tests#typecheck": {
       "dependsOn": ["^build", "@naru/api#build", "@naru/worker#build"]
     },
